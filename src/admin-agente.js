@@ -8,9 +8,9 @@ import { armarMensajes } from './agente.js';
 import { enviarTexto } from './whatsapp.js';
 import { ESTADOS, nombreCompleto, sincronizarPacientes } from './pacientes.js';
 import { proponerAgenda, proponerInvitacion, enviarLote, resumenOrdenes } from './ordenes.js';
-import { etiquetaFechaHora } from './calendar.js';
+import { etiquetaFechaHora, etiquetaDia } from './calendar.js';
+import * as web from './web.js';
 import { normalizarRut } from './util.js';
-import { telefonoWa } from './web.js';
 import { DateTime } from 'luxon';
 
 let cliente;
@@ -90,6 +90,17 @@ export const definiciones = [
     input_schema: { type: 'object', properties: { lote: { type: 'string' } }, required: ['lote'] },
   },
   {
+    name: 'ver_horas_libres',
+    description: 'Horas libres del Dr. Adolfo en la agenda de Albar (bloques de 1 hora, para sesión o primera consulta), un día por línea.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        desde_fecha: { type: 'string', description: 'Opcional, AAAA-MM-DD' },
+        dias: { type: 'integer', description: 'Cuántos días con horas mostrar, máximo 7. Por defecto 5.' },
+      },
+    },
+  },
+  {
     name: 'estado_ordenes',
     description: 'Cómo van las órdenes de los últimos días: quién confirmó, quién no va, quién no ha respondido.',
     input_schema: { type: 'object', properties: { dias: { type: 'integer', description: 'Por defecto 14' } } },
@@ -102,7 +113,7 @@ export async function ejecutar(nombre, input, turno) {
       await sincronizarPacientes({ siPasaron: 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
       const t = String(input.texto || '').trim();
       const rut = normalizarRut(t);
-      const tel = telefonoWa(t);
+      const tel = web.telefonoWa(t);
       let lista = [];
       if (rut) lista = [getPacientePorRut(rut)].filter(Boolean);
       else if (/^569\d{8}$/.test(tel)) lista = [getPaciente(tel)].filter(Boolean);
@@ -123,20 +134,32 @@ export async function ejecutar(nombre, input, turno) {
       return { total: lista.length, pacientes: lista.map((p) => ({ telefono: p.telefono, nombre: nombreCompleto(p), tratamientos: p.tratamientos || '-' })) };
     }
     case 'proponer_agenda': {
-      const pedidos = (input.pacientes || []).map((x) => ({ ...x, telefono: telefonoWa(x.telefono) }));
+      const pedidos = (input.pacientes || []).map((x) => ({ ...x, telefono: web.telefonoWa(x.telefono) }));
       const desconocidos = pedidos.filter((x) => !getPaciente(x.telefono));
       if (desconocidos.length) return { error: `Estos teléfonos no están en la lista de pacientes: ${desconocidos.map((x) => x.telefono).join(', ')}. Búscalos con buscar_paciente.` };
       const r = await proponerAgenda(pedidos, { desde: input.desde_fecha || '' });
       return { ...r, siguiente_paso: 'Muéstrale la propuesta (un día por línea) y pregunta "¿Envío?". No la envíes en este turno.' };
     }
     case 'proponer_invitacion': {
-      const tels = (input.telefonos || []).map(telefonoWa).filter((t) => getPaciente(t));
+      const tels = (input.telefonos || []).map(web.telefonoWa).filter((t) => getPaciente(t));
       if (!tels.length) return { error: 'Ninguno de esos teléfonos está en la lista de pacientes.' };
       const r = proponerInvitacion(input.tipo, tels);
       return { ...r, siguiente_paso: `Dile que vas a escribirle a ${r.cantidad} paciente(s), muestra los nombres y pregunta "¿Envío?". No la envíes en este turno.` };
     }
     case 'enviar_propuesta':
       return enviarLote(String(input.lote || ''), { hastaId: turno.ultimaOrdenPrevia });
+    case 'ver_horas_libres': {
+      const dias = await web.horas(config.tratamientoSesion, {
+        profesionalId: config.profesionalId,
+        desde: input.desde_fecha || '',
+        dias: Math.min(7, Math.max(1, Number(input.dias) || 5)),
+      });
+      if (!dias.length) return { resultado: 'No hay horas libres en los próximos días.' };
+      const texto = dias
+        .map((d) => `${etiquetaDia(DateTime.fromISO(d.fecha, { zone: 'America/Santiago' }))}: ${d.horas.join(', ')}`)
+        .join('\n');
+      return { horas: texto, instruccion: 'Muéstraselas tal cual, un día por línea.' };
+    }
     case 'estado_ordenes':
       return { resumen: resumenOrdenes(ordenesRecientes(input.dias || 14)) };
     default:
