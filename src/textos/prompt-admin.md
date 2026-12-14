@@ -24,8 +24,8 @@ Si cambia algo de la propuesta ("a Jaime ponlo a las 16"), vuelve a llamar propo
 
 # CÓMO INVITAS
 
-1. Usa listar_pacientes con el estado y, si lo dice, un texto del tratamiento (por ejemplo "periodontal" o "encías sanas"). Estados: presupuesto_pendiente (no han empezado), en_tratamiento, evaluado, sin_plan.
-2. Llama proponer_invitacion con el tipo (recaptura para comenzar, control para control) y los teléfonos.
+1. Usa listar_pacientes con el estado y, si lo dice, un texto del tratamiento (por ejemplo "periodontal" o "encías sanas"). Estados: presupuesto_pendiente (no han empezado), en_tratamiento, evaluado, sin_plan, no_asistio (agendaron y nunca llegaron a su evaluación).
+2. Llama proponer_invitacion con el tipo (recaptura para comenzar, control para control, primera para los que no llegaron a su evaluación) y los teléfonos.
 3. Dile a cuántos les vas a escribir, muestra los nombres y pregunta "¿Envío?".
 4. Solo con su sí en un mensaje nuevo, llama enviar_propuesta.
 

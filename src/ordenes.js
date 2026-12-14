@@ -40,13 +40,15 @@ export const TEXTOS = {
     `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nTe reservamos una hora el ${dia} a las ${hora} para seguir con tu tratamiento.\n¿Puedes asistir?`,
   recaptura: (nombre, tratamiento) =>
     `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nQuedó pendiente empezar tu tratamiento de ${tratamiento}.\n¿Te gustaría agendar una hora para comenzar?`,
+  primera: (nombre) =>
+    `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nQuedó pendiente tu primera consulta para revisar tus encías.\n¿Te ayudo a buscar una hora que te acomode?`,
   control: (nombre) =>
     `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nYa es momento de tu control de encías, para revisar cómo han respondido al tratamiento.\n¿Te ayudo a agendar?`,
   confirmada: (nombre, dia, hora) =>
     `Listo ${nombre}, tu hora quedó confirmada:\n${dia} a las ${hora}\n7 Norte 645, of. 906, Viña del Mar.`,
 };
 
-const PLANTILLA = { agenda: () => config.tplOrdenAgenda, recaptura: () => config.tplRecaptura, control: () => config.tplControl };
+const PLANTILLA = { agenda: () => config.tplOrdenAgenda, recaptura: () => config.tplRecaptura, control: () => config.tplControl, primera: () => config.tplPrimera };
 
 /** Le escribe al paciente: texto libre si la ventana de 24 h está abierta, si no, la plantilla aprobada. */
 async function escribirOrden(orden) {
@@ -121,7 +123,7 @@ export async function proponerAgenda(pedidos, { desde = '' } = {}) {
 
 /** Propone invitar a comenzar (recaptura) o a control. */
 export function proponerInvitacion(tipo, telefonos) {
-  if (!['recaptura', 'control'].includes(tipo)) throw new Error('El tipo debe ser recaptura o control.');
+  if (!['recaptura', 'control', 'primera'].includes(tipo)) throw new Error('El tipo debe ser recaptura, control o primera.');
   descartarPropuestas();
   const lote = nuevoLote();
   const ordenes = [...new Set(telefonos)].map((telefono) => crearOrden({ lote, telefono, tipo, estado: 'propuesta' }));
@@ -217,7 +219,9 @@ export async function responderOrden(telefono, ordenId, respuesta) {
   const nombre = quien(telefono);
 
   if (respuesta === 'si') {
-    if (o.tipo !== 'agenda') return { resultado: 'Quiere agendar: busca horas con buscar_horas y ofrécele dos opciones.' };
+    if (o.tipo === 'primera')
+      return { resultado: `Quiere venir: explica qué incluye la primera consulta y su valor, busca horas con tratamiento_id=${config.tratamientoPrimeraConsulta} y ofrécele dos opciones.` };
+    if (o.tipo !== 'agenda') return { resultado: `Quiere agendar: busca horas con tratamiento_id=${config.tratamientoSesion} y ofrécele dos opciones.` };
     const cita = getCita(o.cita_id);
     if (!cita) return { error: 'No encontré la cita de esta orden. Usa derivar_a_humano.' };
     await web.confirmarAsistencia(cita.web_id);
@@ -233,7 +237,7 @@ export async function responderOrden(telefono, ordenId, respuesta) {
       if (cita) updateCita(cita.id, { estado: 'cancelada' });
     }
     updateOrden(o.id, { estado: 'no_va' });
-    await avisarAdmin(`❌ ${nombre} no va${o.tipo === 'agenda' ? ` (${diaCorto(o.fecha)} ${o.hora}). Liberé la hora.` : ` (invitación a ${o.tipo === 'recaptura' ? 'comenzar' : 'control'}).`}`);
+    await avisarAdmin(`❌ ${nombre} no va${o.tipo === 'agenda' ? ` (${diaCorto(o.fecha)} ${o.hora}). Liberé la hora.` : ` (invitación ${QUE[o.tipo]}).`}`);
     return { resultado: 'Orden cerrada y el Dr. Adolfo avisado. Despídete en una línea, sin insistir.' };
   }
 
@@ -277,9 +281,11 @@ export async function invitacionAgendada(telefono, cita) {
   if (!o) return false;
   const dt = DateTime.fromISO(cita.inicio).setZone(ZONA);
   updateOrden(o.id, { estado: 'agendada', cita_id: cita.id, fecha: dt.toISODate(), hora: dt.toFormat('HH:mm') });
-  await avisarAdmin(`📅 ${quien(telefono)} agendó (${o.tipo === 'recaptura' ? 'para comenzar' : 'control'}): ${etiquetaDia(dt)} ${dt.toFormat('HH:mm')}`);
+  await avisarAdmin(`📅 ${quien(telefono)} agendó (invitación ${QUE[o.tipo]}): ${etiquetaDia(dt)} ${dt.toFormat('HH:mm')}`);
   return true;
 }
+
+const QUE = { recaptura: 'a comenzar', control: 'a control', primera: 'a primera consulta' };
 
 // --------------------------------------------------------------------- Resumen
 export const ESTADOS_ORDEN = {
@@ -299,7 +305,7 @@ export function resumenOrdenes(ordenes) {
     .filter((o) => o.estado !== 'descartada')
     .map((o) => {
       const cuando = o.fecha ? ` · ${diaCorto(o.fecha)} ${o.hora || ''}` : '';
-      const tipo = { agenda: 'Agenda', recaptura: 'Invitación a comenzar', control: 'Invitación a control' }[o.tipo];
+      const tipo = { agenda: 'Agenda', recaptura: 'Invitación a comenzar', control: 'Invitación a control', primera: 'Invitación a primera consulta' }[o.tipo];
       return `${quien(o.telefono)} · ${tipo}${cuando} · ${ESTADOS_ORDEN[o.estado] || o.estado}${o.detalle ? ` (${o.detalle})` : ''}`;
     })
     .join('\n');

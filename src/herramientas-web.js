@@ -194,7 +194,7 @@ async function crearEnWeb(turno, eleccion) {
     profesional: b.profesional,
   });
   updateContacto(turno.telefono, { hora_elegida: null, estado: 'agendado', seguimientos_enviados: 0 });
-  if (eleccion.tratamiento_id === config.tratamientoSesion) await invitacionAgendada(turno.telefono, cita);
+  await invitacionAgendada(turno.telefono, cita); // si venía de una invitación del Dr., queda cerrada
 
   if (cita.estado === 'confirmada') {
     await enviarConfirmacionWeb(cita);

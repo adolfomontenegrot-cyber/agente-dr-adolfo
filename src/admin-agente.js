@@ -74,11 +74,11 @@ export const definiciones = [
   },
   {
     name: 'proponer_invitacion',
-    description: 'Arma una propuesta para invitar pacientes a comenzar su tratamiento (recaptura) o a control. NO envía nada.',
+    description: 'Arma una propuesta para invitar pacientes a comenzar su tratamiento (recaptura), a control, o a su primera consulta si nunca llegaron a la evaluación (primera). NO envía nada.',
     input_schema: {
       type: 'object',
       properties: {
-        tipo: { type: 'string', enum: ['recaptura', 'control'] },
+        tipo: { type: 'string', enum: ['recaptura', 'control', 'primera'] },
         telefonos: { type: 'array', items: { type: 'string' } },
       },
       required: ['tipo', 'telefonos'],

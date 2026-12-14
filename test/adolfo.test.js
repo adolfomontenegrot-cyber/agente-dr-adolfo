@@ -136,6 +136,7 @@ test('la lista de pacientes se trae de la web Albar', async () => {
   assert.equal(estadoDe('Presupuesto entregado, no aceptó'), 'presupuesto_pendiente');
   assert.equal(estadoDe('Evaluado, sin presupuesto'), 'evaluado');
   assert.equal(estadoDe('presupuesto_pendiente'), 'presupuesto_pendiente');
+  assert.equal(estadoDe('No llegó a su evaluación'), 'no_asistio');
   assert.equal(await sincronizarPacientes(), 3, 'sin celular y celular repetido no entran');
   assert.equal(db.getPaciente(YASNA).rut, '11.111.111-1');
   assert.equal(db.getPaciente(JAIME).correo, null);
@@ -291,6 +292,10 @@ test('panel de Albar: pide la clave, invita con propuesta previa y la paciente a
     assert.equal(env.enviados, 1);
     assert.match(historial(ROSA), /Quedó pendiente empezar tu tratamiento de tratamiento periodontal\./);
 
+    const prim = await post('/ordenes/proponer', { tipo: 'primera', telefonos: [JAIME] });
+    assert.equal((await post('/ordenes/enviar', { lote: prim.lote })).enviados, 1);
+    assert.match(historial(JAIME), /Quedó pendiente tu primera consulta para revisar tus encías\./);
+
     const agenda = await post('/ordenes/proponer', { tipo: 'agenda', telefonos: [YASNA] });
     assert.match(agenda.propuesta, /Yasna \d{2}:\d{2}/);
   } finally {
@@ -312,7 +317,7 @@ test('panel de Albar: pide la clave, invita con propuesta previa y la paciente a
   await procesarTurno({ telefono: ROSA });
   const [o] = db.ordenesRecientes(1).filter((x) => x.telefono === ROSA);
   assert.equal(o.estado, 'agendada');
-  assert.ok(avisos.some((a) => /Rosa Pérez Soto agendó \(para comenzar\)/.test(a)));
+  assert.ok(avisos.some((a) => /Rosa Pérez Soto agendó \(invitación a comenzar\)/.test(a)));
 });
 
 test('un lead nuevo no es paciente y paga la primera consulta', async () => {

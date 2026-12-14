@@ -65,6 +65,7 @@ export const config = {
   tplOrdenAgenda: opt('TEMPLATE_ORDEN_AGENDA', 'orden_agenda'),
   tplRecaptura: opt('TEMPLATE_RECAPTURA', 'recaptura'),
   tplControl: opt('TEMPLATE_CONTROL', 'control'),
+  tplPrimera: opt('TEMPLATE_PRIMERA', 'primera_consulta'),
 
 
   // Modo prueba: no llama a Meta ni a Google, imprime en consola (para probar local)

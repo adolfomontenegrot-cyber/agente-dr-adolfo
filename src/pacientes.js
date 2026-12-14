@@ -9,6 +9,7 @@ export const ESTADOS = {
   presupuesto_pendiente: 'Presupuesto sin iniciar',
   evaluado: 'Evaluado, sin presupuesto',
   sin_plan: 'Sin plan activo',
+  no_asistio: 'No llegó a su evaluación',
 };
 
 const norm = (s) =>
@@ -25,6 +26,7 @@ export function estadoDe(texto) {
   const t = norm(texto);
   if (!t) return null;
   if (ESTADOS[t.replace(/ /g, '_')]) return t.replace(/ /g, '_');
+  if (/no (llego|asist)/.test(t)) return 'no_asistio';
   if (t.includes('tratamiento') && !t.includes('sin')) return 'en_tratamiento';
   if (t.includes('presupuesto') && !t.includes('sin presupuesto')) return 'presupuesto_pendiente';
   if (t.includes('evaluado')) return 'evaluado';

@@ -133,6 +133,7 @@ export function contextoPaciente({ contacto, citas, paciente = null, ordenes = [
       agenda: `le reservamos una hora (${o.fecha} ${o.hora}${o.cita_id ? `, cita #${o.cita_id}` : ''}) y le preguntamos si puede asistir`,
       recaptura: 'lo invitamos a agendar para comenzar su tratamiento',
       control: 'lo invitamos a agendar su control',
+      primera: 'lo invitamos a agendar su primera consulta (nunca llegó a su evaluación)',
     }[o.tipo];
     lineas.push(`Orden abierta #${o.id} (${o.tipo}): ${que}. Estado: ${o.estado}.`);
   }

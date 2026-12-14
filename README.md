@@ -41,6 +41,7 @@ Los textos del agente se editan sin tocar código:
 | `recaptura` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente empezar tu tratamiento de {{2}}. ¿Te gustaría agendar una hora para comenzar? |
 | `control` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Ya es momento de tu control de encías, para revisar cómo han respondido al tratamiento. ¿Te ayudo a agendar? |
 | `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? |
+| `primera_consulta` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
 | `aviso_interno` | Aviso de tu asistente: {{1}} |
 
 5. **Carga los pacientes en Albar:** Panel → Pacientes → Cargar desde Excel, con el CSV que trae Estado y Tratamientos. El agente copia la lista cada 10 minutos, y al tiro cuando le escribe un número que no conoce. Los que no tienen celular válido, o lo comparten con otro paciente, no se pueden reconocer: corrígelos en la ficha.

@@ -53,8 +53,8 @@ export function rutasApi(app) {
       const desconocidos = telefonos.filter((t) => !getPaciente(t));
       if (desconocidos.length) return res.status(400).json({ error: `Estos celulares no están en la lista de pacientes: ${desconocidos.join(', ')}` });
       if (tipo === 'agenda') return res.json(await proponerAgenda(telefonos.map((telefono) => ({ telefono }))));
-      if (tipo === 'recaptura' || tipo === 'control') return res.json(proponerInvitacion(tipo, telefonos));
-      res.status(400).json({ error: 'El tipo debe ser agenda, recaptura o control.' });
+      if (['recaptura', 'control', 'primera'].includes(tipo)) return res.json(proponerInvitacion(tipo, telefonos));
+      res.status(400).json({ error: 'El tipo debe ser agenda, recaptura, control o primera.' });
     } catch (e) {
       console.error('API proponer', e);
       res.status(500).json({ error: e.message });
