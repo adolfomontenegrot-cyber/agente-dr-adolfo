@@ -213,7 +213,7 @@ test('orden por WhatsApp: busca, propone, no envía sin un sí nuevo y después 
   assert.equal(posts.length, 2);
   assert.equal(posts[0].cuerpo.treatmentId, 'sesion-tratamiento');
   assert.equal(posts.find((p) => p.cuerpo.phone === `+${JAIME}`).cuerpo.email, 'respaldo@consulta.cl', 'sin correo usa el de respaldo');
-  assert.match(historial(YASNA), /Hola Yasna, ¿cómo estás\? Te escribe el asistente virtual del Dr\. Adolfo Montenegro\.\nTe reservamos una hora el .+ a las 11:00/);
+  assert.match(historial(YASNA), /Hola Yasna, ¿cómo estás\? Soy Mariana, la asistente virtual del Dr\. Adolfo Montenegro\.\nTengo la misión de agendarte: te reservamos el .+ a las 11:00/);
 });
 
 test('el paciente confirma: se marca en la web, le llega la confirmación y se avisa al Dr.', async () => {
@@ -290,7 +290,7 @@ test('panel de Albar: pide la clave, invita con propuesta previa y la paciente a
     assert.equal(db.ordenesAbiertasDe(ROSA).length, 0, 'proponer no envía nada');
     const env = await post('/ordenes/enviar', { lote: prop.lote });
     assert.equal(env.enviados, 1);
-    assert.match(historial(ROSA), /Quedó pendiente empezar tu tratamiento de tratamiento periodontal\./);
+    assert.match(historial(ROSA), /Tengo la misión de ayudarte a comenzar tu tratamiento de tratamiento periodontal/);
 
     const prim = await post('/ordenes/proponer', { tipo: 'primera', telefonos: [JAIME] });
     assert.equal((await post('/ordenes/enviar', { lote: prim.lote })).enviados, 1);

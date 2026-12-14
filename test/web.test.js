@@ -81,7 +81,7 @@ test('flujo web: horas de la web → datos → reserva con link → pago confirm
     (req) => {
       assert.match(req.system[1].text, /id=primera-consulta · Primera consulta/, 'el catálogo de la web va en el prompt');
       assert.doesNotMatch(req.system[1].text, /Toxina/, 'solo van los tratamientos que usa el agente');
-      assert.match(req.system[0].text, /asistente virtual del Dr\. Adolfo Montenegro, Periodoncista \(c\)/);
+      assert.match(req.system[0].text, /Eres Mariana, la asistente virtual del Dr\. Adolfo Montenegro, Periodoncista \(c\)/);
       assert.match(req.system[2].text, /lead nuevo/);
       assert.ok(req.tools.some((t) => t.name === 'informar_comprobante'), 'usa las herramientas del modo web');
       return responde(usar('buscar_horas', { tratamiento_id: 'primera-consulta' }));

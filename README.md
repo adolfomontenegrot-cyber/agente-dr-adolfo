@@ -4,7 +4,7 @@ Agente de IA que atiende el WhatsApp del Dr. Adolfo (+56 9 8742 3993) y agenda e
 
 Qué hace:
 
-- **Leads nuevos.** Se presenta como asistente virtual y hace el discovery. Valida en un mensaje aparte. Ofrece dos horas en días distintos y cobra la primera consulta ($25.000) con el link de Mercado Pago de la web. Pide el nombre y el correo antes de reservar, y el RUT después del pago.
+- **Leads nuevos.** Se presenta como Mariana, la asistente virtual del Dr. (el nombre se cambia con `ASISTENTE_NOMBRE`), y hace el discovery. Valida en un mensaje aparte. Ofrece dos horas en días distintos y cobra la primera consulta ($25.000) con el link de Mercado Pago de la web. Pide el nombre y el correo antes de reservar, y el RUT después del pago.
 - **Pacientes conocidos.** Los reconoce por su celular, con la lista de pacientes de la web Albar (que se carga en Albar con su Estado y Tratamientos), así que no les hace discovery ni les cobra la primera consulta. Los invita a comenzar, agenda su sesión o control y deriva lo clínico al Dr.
 - **Órdenes del Dr. Adolfo por WhatsApp.** Escríbele desde tu número personal, por ejemplo *"agenda a Yasna y a Jaime"*:
   1. Busca a los pacientes y arma un bloque de horas seguidas, pegado a los que ya tienes agendados.
@@ -37,11 +37,11 @@ Los textos del agente se editan sin tocar código:
 
 | Nombre | Texto |
 |---|---|
-| `orden_agenda` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Te reservamos una hora el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
-| `recaptura` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente empezar tu tratamiento de {{2}}. ¿Te gustaría agendar una hora para comenzar? |
-| `control` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Ya es momento de tu control de encías, para revisar cómo han respondido al tratamiento. ¿Te ayudo a agendar? |
-| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? (con dos botones de respuesta rápida: *Confirmo* y *Necesito reagendar*) |
-| `primera_consulta` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
+| `orden_agenda` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de agendarte: te reservamos el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
+| `recaptura` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de ayudarte a comenzar tu tratamiento de {{2}} 🦷 ¿Te busco una hora? |
+| `control` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de agendarte tu control de encías 🦷 ¿Te busco una hora? |
+| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Te recuerdo tu {{2}}: {{3}}. ¿Nos confirmas tu asistencia? (con dos botones de respuesta rápida: *Confirmo* y *Necesito reagendar*) |
+| `primera_consulta` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
 | `aviso_interno` | Aviso de tu asistente: {{1}} |
 
 5. **Carga los pacientes en Albar:** Panel → Pacientes → Cargar desde Excel, con el CSV que trae Estado y Tratamientos. El agente copia la lista cada 10 minutos, y al tiro cuando le escribe un número que no conoce. Los que no tienen celular válido, o lo comparten con otro paciente, no se pueden reconocer: corrígelos en la ficha.

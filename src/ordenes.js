@@ -35,15 +35,16 @@ export function tratamientoCorto(p) {
 }
 
 // ------------------------------------------------------------ Textos (mismos que las plantillas de Meta)
+const yo = () => `Soy ${config.nombreAsistente}, la asistente virtual del Dr. Adolfo Montenegro.`;
 export const TEXTOS = {
   agenda: (nombre, dia, hora) =>
-    `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nTe reservamos una hora el ${dia} a las ${hora} para seguir con tu tratamiento.\n¿Puedes asistir?`,
+    `Hola ${nombre}, ¿cómo estás? ${yo()}\nTengo la misión de agendarte: te reservamos el ${dia} a las ${hora} para seguir con tu tratamiento.\n¿Puedes asistir?`,
   recaptura: (nombre, tratamiento) =>
-    `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nQuedó pendiente empezar tu tratamiento de ${tratamiento}.\n¿Te gustaría agendar una hora para comenzar?`,
+    `Hola ${nombre}, ¿cómo estás? ${yo()}\nTengo la misión de ayudarte a comenzar tu tratamiento de ${tratamiento} 🦷\n¿Te busco una hora?`,
   primera: (nombre) =>
-    `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nQuedó pendiente tu primera consulta para revisar tus encías.\n¿Te ayudo a buscar una hora que te acomode?`,
+    `Hola ${nombre}, ¿cómo estás? ${yo()}\nQuedó pendiente tu primera consulta para revisar tus encías.\n¿Te ayudo a buscar una hora que te acomode?`,
   control: (nombre) =>
-    `Hola ${nombre}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro.\nYa es momento de tu control de encías, para revisar cómo han respondido al tratamiento.\n¿Te ayudo a agendar?`,
+    `Hola ${nombre}, ¿cómo estás? ${yo()}\nTengo la misión de agendarte tu control de encías 🦷\n¿Te busco una hora?`,
   confirmada: (nombre, dia, hora) =>
     `Listo ${nombre}, tu hora quedó confirmada:\n${dia} a las ${hora}\n7 Norte 645, of. 906, Viña del Mar.`,
 };

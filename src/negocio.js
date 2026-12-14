@@ -8,7 +8,7 @@ export const negocio = {
   clinica: 'consulta del Dr. Adolfo Montenegro (Clínica Albar)',
   profesional: 'Dr. Adolfo Montenegro',
   credencial: 'Periodoncista (c)', // nunca "especialista"
-  nombreAgente: 'asistente virtual del Dr. Adolfo', // así se presenta siempre
+  nombreAgente: 'asistente virtual del Dr. Adolfo', // así se presenta siempre (con su nombre, ver ASISTENTE_NOMBRE)
   direccion: '7 Norte 645, oficina 906, Viña del Mar',
   comoLlegar: 'Clínica Albar. Mapa: https://share.google/PHtJMLacq6jVXa2pS',
   whatsapp: '+56 9 8742 3993',

@@ -10,7 +10,11 @@ import { ESTADOS, nombreCompleto } from './pacientes.js';
 // ------------------------------------------------ Prompt del agente del Dr. Adolfo
 // Los textos viven en src/textos/ para poder editarlos sin tocar código.
 const leer = (archivo) => fs.readFileSync(new URL(`./textos/${archivo}`, import.meta.url), 'utf8');
-const conIds = (t) => t.replaceAll('{{PRIMERA}}', config.tratamientoPrimeraConsulta).replaceAll('{{SESION}}', config.tratamientoSesion);
+const conIds = (t) =>
+  t
+    .replaceAll('{{PRIMERA}}', config.tratamientoPrimeraConsulta)
+    .replaceAll('{{SESION}}', config.tratamientoSesion)
+    .replaceAll('{{ASISTENTE}}', config.nombreAsistente);
 
 export const promptAdolfo = `${conIds(leer('prompt-paciente.md'))}
 

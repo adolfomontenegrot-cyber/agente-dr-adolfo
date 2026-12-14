@@ -32,7 +32,7 @@ export async function recordatorios(ahora = DateTime.now().setZone(ZONA)) {
       if (ventanaAbierta(c.ultimo_entrante)) {
         await enviarConBotones(
           cita.telefono,
-          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? 😊\nTe recuerdo tu ${tipo.toLowerCase()}: ${cuando}.\n📍 ${negocio.direccion}\n¿Me confirmas tu asistencia?`,
+          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? Soy ${config.nombreAsistente}, la asistente virtual del Dr. Adolfo Montenegro.\nTe recuerdo tu ${tipo.toLowerCase()}: ${cuando}.\n📍 ${negocio.direccion}\n¿Nos confirmas tu asistencia?`,
           [
             { id: `conf_${cita.id}`, titulo: 'Confirmo' },
             { id: `reag_${cita.id}`, titulo: 'Necesito reagendar' },

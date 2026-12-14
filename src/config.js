@@ -67,6 +67,9 @@ export const config = {
   tplControl: opt('TEMPLATE_CONTROL', 'control'),
   tplPrimera: opt('TEMPLATE_PRIMERA', 'primera_consulta'),
 
+  // Nombre con que se presenta la asistente virtual (siempre aclara que es virtual)
+  nombreAsistente: opt('ASISTENTE_NOMBRE', 'Mariana'),
+
 
   // Modo prueba: no llama a Meta ni a Google, imprime en consola (para probar local)
   dryRun: opt('DRY_RUN', 'false') === 'true',
