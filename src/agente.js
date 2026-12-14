@@ -2,7 +2,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
 import { getContacto, updateContacto, getHistorial, citasActivasDe, getPaciente, ordenesAbiertasDe } from './db.js';
-import { nombreCompleto } from './pacientes.js';
+import { nombreCompleto, sincronizarPacientes } from './pacientes.js';
 import { promptFijo, promptAdolfo, textoCatalogo, contextoPaciente } from './prompt.js';
 import * as local from './herramientas.js';
 import * as enWeb from './herramientas-web.js';
@@ -66,6 +66,9 @@ export async function procesarTurno({ telefono, adjuntos = [] }) {
   // El system queda fijo durante todo el turno: si cambia entre vueltas, Claude rechaza
   // sus propios bloques de "thinking" ("bound to a different conversation").
   // Si es paciente del Dr. Adolfo, sus datos ya están: no se los vuelve a pedir
+  if (config.modoWeb && !getPaciente(telefono)) {
+    await sincronizarPacientes({ siPasaron: 2 * 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
+  }
   const paciente = getPaciente(telefono);
   if (paciente) {
     const c = getContacto(telefono);

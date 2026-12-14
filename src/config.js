@@ -66,8 +66,6 @@ export const config = {
   tplRecaptura: opt('TEMPLATE_RECAPTURA', 'recaptura'),
   tplControl: opt('TEMPLATE_CONTROL', 'control'),
 
-  // Página privada del Dr. Adolfo (/panel). Sin clave, la página no se abre.
-  panelClave: opt('PANEL_CLAVE', ''),
 
   // Modo prueba: no llama a Meta ni a Google, imprime en consola (para probar local)
   dryRun: opt('DRY_RUN', 'false') === 'true',

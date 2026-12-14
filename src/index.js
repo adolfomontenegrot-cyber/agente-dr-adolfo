@@ -12,7 +12,7 @@ import { enviar } from './salida.js';
 import { negocio } from './negocio.js';
 import { confirmarAsistencia as confirmarAsistenciaWeb } from './web.js';
 import { citaDeOrdenConfirmada } from './ordenes.js';
-import { rutasPanel } from './panel.js';
+import { rutasApi } from './api.js';
 
 const ESPERA_MS = Number(process.env.ESPERA_MS || 5000); // junta mensajes seguidos antes de responder
 const PAUSA_TRAS_HUMANO_H = Number(process.env.PAUSA_TRAS_HUMANO_H || 12);
@@ -132,7 +132,7 @@ export function crearApp() {
   app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => (req.rawBody = buf) }));
 
   app.get('/', (_req, res) => res.send('Agente del Dr. Adolfo Montenegro funcionando ✅'));
-  rutasPanel(app);
+  rutasApi(app);
 
   // Verificación del webhook (Meta la llama una vez al configurarlo)
   app.get('/webhook', (req, res) => {

@@ -10,6 +10,7 @@ import { crearCita, getCitaPorWebId } from './db.js';
 import * as web from './web.js';
 import { enviarConfirmacionWeb } from './herramientas-web.js';
 import { plata } from './util.js';
+import { sincronizarPacientes } from './pacientes.js';
 
 const ZONA = negocio.zonaHoraria;
 const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
@@ -216,6 +217,7 @@ export function iniciarProgramador() {
     try {
       getDb();
       if (config.modoWeb) {
+        await sincronizarPacientes({ siPasaron: 10 * 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
         await pagosWeb();
         await sincronizarAgendaWeb().catch((e) => console.error('Sincronizar agenda web:', e.message));
       } else {

@@ -57,6 +57,7 @@ export const linkPago = (id) => llamar('POST', `/reservas/${encodeURIComponent(i
 export const confirmarAsistencia = (id) => llamar('POST', `/reservas/${encodeURIComponent(id)}/asistencia`);
 export const reagendar = (id, date, start) => llamar('POST', `/reservas/${encodeURIComponent(id)}/reagendar`, { date, start });
 export const cancelar = (id) => llamar('POST', `/reservas/${encodeURIComponent(id)}/cancelar`);
+export const pacientes = () => llamar('GET', '/pacientes').then((r) => r.pacientes);
 export const agenda = (desde, hasta) =>
   llamar('GET', `/agenda?${new URLSearchParams({ desde, hasta })}`).then((r) => r.reservas);
 

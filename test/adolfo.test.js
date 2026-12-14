@@ -12,11 +12,10 @@ process.env.ALBAR_WEB_URL = 'https://web.test';
 process.env.BOT_API_SECRET = 'secreto-de-prueba-123456';
 process.env.ALBAR_PROFESIONAL_ID = 'adolfo';
 process.env.CORREO_RESPALDO = 'respaldo@consulta.cl';
-process.env.PANEL_CLAVE = 'clave-panel';
 
 const { DateTime } = await import('luxon');
 const db = await import('../src/db.js');
-const { importarCsv, interpretarCsv, estadoDe } = await import('../src/pacientes.js');
+const { sincronizarPacientes, estadoDe } = await import('../src/pacientes.js');
 const { bloqueParaVarios, ordenarParaPaciente } = await import('../src/bloques.js');
 const { procesarTurno, _usarClienteDePrueba } = await import('../src/agente.js');
 const { procesarAdmin, _usarClienteDePruebaAdmin } = await import('../src/admin-agente.js');
@@ -67,6 +66,7 @@ globalThis.fetch = async (url, opts = {}) => {
       .slice(0, dias);
     return json({ dias: libres });
   }
+  if (p === '/api/bot/pacientes') return json({ pacientes: pacientesWeb });
   if (p === '/api/bot/agenda') {
     // El día 2 ya tiene una paciente de 13:00 a 14:00 (de otra parte de la agenda)
     const ya = { id: 'otra', estado: 'confirmada', fecha: d2, inicio: '13:00', fin: '14:00', profesionalId: 'adolfo', telefono: '+56 9 5555 4444', nombre: 'Otra', tratamiento: 'Higiene' };
@@ -122,27 +122,26 @@ console.log = (...a) => {
   else if (process.env.VERBOSE) logOriginal(...a);
 };
 
-const CSV = `Celular;Nombre;Apellidos;RUT;Correo;Nacimiento;Estado;Tratamientos;Presupuesto;Pagado;Última atención;Plan generado
-+${YASNA};Yasna;Alvear;11.111.111-1;yasna@correo.cl;1990-01-02;En tratamiento (pagó);Tratamiento Periodontal;120240;60240;;2026-09-22
-+${JAIME};Jaime;Ramírez;;;;en_tratamiento;Tratamiento periodontal;0;0;;2026-10-26
-${ROSA.slice(2)};Rosa;Pérez Soto;;rosa@correo.cl;;Presupuesto entregado, no aceptó;Tratamiento Periodontal;97200;0;;2026-09-24
-;Sin Celular;Uno;;;;evaluado;;0;0;;
-+${JAIME};Jaime;Repetido;;;;evaluado;;0;0;;`;
+// Lista de pacientes tal como la entrega la web Albar (/api/bot/pacientes)
+const pacientesWeb = [
+  { id: 'p1', nombre: 'Yasna', apellidos: 'Alvear', rut: '11.111.111-1', telefono: `+${YASNA}`, correo: 'yasna@correo.cl', nacimiento: '1990-01-02', estado: 'en_tratamiento', tratamientos: 'Tratamiento Periodontal', presupuesto: 120240, pagado: 60240, planGenerado: '2026-09-22' },
+  { id: 'p2', nombre: 'Jaime', apellidos: 'Ramírez', rut: '', telefono: JAIME, correo: '', nacimiento: '', estado: 'en_tratamiento', tratamientos: 'Tratamiento periodontal', presupuesto: 0, pagado: 0, planGenerado: '' },
+  { id: 'p3', nombre: 'Rosa', apellidos: 'Pérez Soto', rut: '', telefono: '9 1111 0003', correo: 'rosa@correo.cl', nacimiento: '', estado: 'presupuesto_pendiente', tratamientos: 'Tratamiento Periodontal', presupuesto: 97200, pagado: 0, planGenerado: '' },
+  { id: 'p4', nombre: 'Sin', apellidos: 'Celular', rut: '', telefono: '', correo: '', nacimiento: '', estado: 'evaluado', tratamientos: '', presupuesto: 0, pagado: 0, planGenerado: '' },
+  { id: 'p5', nombre: 'Jaime', apellidos: 'Repetido', rut: '', telefono: `+${JAIME}`, correo: '', nacimiento: '', estado: '', tratamientos: '', presupuesto: 0, pagado: 0, planGenerado: '' },
+];
 
-test('estados y lectura del CSV de pacientes', () => {
+test('la lista de pacientes se trae de la web Albar', async () => {
   assert.equal(estadoDe('En tratamiento (pagó)'), 'en_tratamiento');
   assert.equal(estadoDe('Presupuesto entregado, no aceptó'), 'presupuesto_pendiente');
   assert.equal(estadoDe('Evaluado, sin presupuesto'), 'evaluado');
   assert.equal(estadoDe('presupuesto_pendiente'), 'presupuesto_pendiente');
-  const { pacientes, saltados } = interpretarCsv(CSV);
-  assert.equal(pacientes.length, 3);
-  assert.equal(saltados.length, 2, 'sin celular y celular repetido');
-  assert.equal(pacientes[0].rut, '11.111.111-1');
-  assert.equal(pacientes[1].correo, null);
-  assert.equal(pacientes[2].telefono, ROSA, 'celular sin +56 se normaliza');
-  const r = importarCsv(CSV);
-  assert.deepEqual([r.nuevos, r.actualizados], [3, 0]);
-  assert.deepEqual([importarCsv(CSV).nuevos, importarCsv(CSV).actualizados], [0, 3], 'volver a cargar actualiza, no duplica');
+  assert.equal(await sincronizarPacientes(), 3, 'sin celular y celular repetido no entran');
+  assert.equal(db.getPaciente(YASNA).rut, '11.111.111-1');
+  assert.equal(db.getPaciente(JAIME).correo, null);
+  assert.equal(db.getPaciente(ROSA).nombre, 'Rosa', 'celular sin +56 se normaliza');
+  assert.equal(db.getPaciente(ROSA).estado, 'presupuesto_pendiente');
+  assert.equal(await sincronizarPacientes({ siPasaron: 60_000 }), null, 'no la vuelve a pedir tan seguido');
   assert.equal(db.buscarPacientesPorNombre('jaime ramirez')[0].telefono, JAIME, 'busca sin tildes');
 });
 
@@ -273,31 +272,27 @@ test('el paciente pide otro horario: se busca, se mueve la hora y queda confirma
   assert.match(historial(JAIME), /tu hora quedó confirmada:\n.+ a las 16:00/);
 });
 
-test('página privada: pide clave, invita con confirmación y la paciente agenda sola', async () => {
+test('panel de Albar: pide la clave, invita con propuesta previa y la paciente agenda sola', async () => {
   const servidor = crearApp().listen(0);
-  const base = `http://127.0.0.1:${servidor.address().port}`;
-  const auth = { Authorization: 'Basic ' + Buffer.from('adolfo:clave-panel').toString('base64') };
+  const base = `http://127.0.0.1:${servidor.address().port}/api`;
+  const auth = { Authorization: 'Bearer secreto-de-prueba-123456', 'Content-Type': 'application/json' };
+  const post = (ruta, cuerpo) => fetch(base + ruta, { method: 'POST', headers: auth, body: JSON.stringify(cuerpo) }).then(async (r) => ({ status: r.status, ...(await r.json()) }));
   try {
-    assert.equal((await fetch(`${base}/panel`)).status, 401, 'sin clave no entra');
-    const inicio = await (await fetch(`${base}/panel`, { headers: auth })).text();
-    assert.match(inicio, /Confirmaron \/ agendaron/);
-    assert.match(inicio, /Yasna Alvear/);
+    assert.equal((await fetch(`${base}/ordenes`)).status, 401, 'sin clave no responde');
+    const { ordenes } = await (await fetch(`${base}/ordenes`, { headers: auth })).json();
+    assert.ok(ordenes.some((o) => o.paciente === 'Yasna Alvear' && o.estadoTexto === 'Confirmó'));
+    assert.ok(ordenes.some((o) => o.paciente === 'Jaime Ramírez' && /16:00/.test(o.cuando)));
 
-    const lista = await (await fetch(`${base}/panel/invitar?estado=presupuesto_pendiente`, { headers: auth })).text();
-    assert.match(lista, /Rosa Pérez Soto/);
-    assert.doesNotMatch(lista, /Yasna/, 'solo el estado filtrado');
-
-    const form = (o) => ({ method: 'POST', headers: { ...auth, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() });
-    const revisar = await (await fetch(`${base}/panel/invitar`, form({ tipo: 'recaptura', tel: ROSA }))).text();
-    assert.match(revisar, /Le voy a escribir a <b>1<\/b> paciente/);
-    assert.equal(db.ordenesAbiertasDe(ROSA).length, 0, 'revisar no envía nada');
-    const loteRosa = revisar.match(/name="lote" value="([^"]+)"/)[1];
-    const enviado = await (await fetch(`${base}/panel/invitar/enviar`, form({ lote: loteRosa }))).text();
-    assert.match(enviado, /se enviaron 1 invitación/);
+    assert.equal((await post('/ordenes/proponer', { tipo: 'recaptura', telefonos: ['+56 9 9999 0000'] })).status, 400, 'solo pacientes de la lista');
+    const prop = await post('/ordenes/proponer', { tipo: 'recaptura', telefonos: ['+56 9 1111 0003'] });
+    assert.deepEqual(prop.nombres, ['Rosa Pérez Soto']);
+    assert.equal(db.ordenesAbiertasDe(ROSA).length, 0, 'proponer no envía nada');
+    const env = await post('/ordenes/enviar', { lote: prop.lote });
+    assert.equal(env.enviados, 1);
     assert.match(historial(ROSA), /Quedó pendiente empezar tu tratamiento de tratamiento periodontal\./);
 
-    const carga = await (await fetch(`${base}/panel/pacientes`, form({ csv: CSV }))).text();
-    assert.match(carga, /0 paciente\(s\) nuevos y 3 actualizados/);
+    const agenda = await post('/ordenes/proponer', { tipo: 'agenda', telefonos: [YASNA] });
+    assert.match(agenda.propuesta, /Yasna \d{2}:\d{2}/);
   } finally {
     servidor.close();
   }

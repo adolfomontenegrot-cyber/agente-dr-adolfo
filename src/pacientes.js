@@ -1,6 +1,7 @@
-// Lista de pacientes del Dr. Adolfo: se carga desde un CSV (exportado de Dentalink y ordenado en Excel).
-import { guardarPacientes } from './db.js';
-import { telefonoWa } from './web.js';
+// Pacientes del Dr. Adolfo. La lista vive en la web Albar (Pacientes → Cargar desde Excel, con Estado y Tratamientos);
+// el agente guarda una copia para reconocer al instante por celular a quién le escribe, y la refresca seguido.
+import { reemplazarPacientes } from './db.js';
+import * as web from './web.js';
 import { normalizarRut, correoValido } from './util.js';
 
 export const ESTADOS = {
@@ -19,7 +20,7 @@ const norm = (s) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-/** "En tratamiento (pagó)", "presupuesto_pendiente", "Presupuesto entregado, no aceptó"… → código. */
+/** "En tratamiento (pagó)", "presupuesto_pendiente", "Presupuesto entregado, no aceptó"… → código. null si viene vacío. */
 export function estadoDe(texto) {
   const t = norm(texto);
   if (!t) return null;
@@ -30,100 +31,48 @@ export function estadoDe(texto) {
   return 'sin_plan';
 }
 
-const COLUMNAS = {
-  telefono: /^(celular|telefono|fono|whatsapp|movil)/,
-  nombre: /^nombres?$/,
-  apellidos: /^apellidos?$/,
-  rut: /^(rut|run)/,
-  correo: /^(correo|e ?mail|mail)/,
-  nacimiento: /nac/,
-  estado: /^estado/,
-  tratamientos: /^tratamientos?$/,
-  presupuesto: /^presupuesto/,
-  pagado: /^pagado/,
-  ultima_atencion: /^ultima/,
-  plan_generado: /^plan/,
-};
-
-/** Separa un CSV (; , o tabulación) respetando comillas. */
-export function leerCsv(texto) {
-  const limpio = String(texto || '').replace(/^﻿/, '');
-  const primera = limpio.split(/\r?\n/)[0] || '';
-  const sep = [';', '\t', ','].sort((a, b) => primera.split(b).length - primera.split(a).length)[0];
-  const filas = [];
-  let fila = [], celda = '', comillas = false;
-  for (let i = 0; i < limpio.length; i++) {
-    const c = limpio[i];
-    if (comillas) {
-      if (c === '"' && limpio[i + 1] === '"') { celda += '"'; i++; }
-      else if (c === '"') comillas = false;
-      else celda += c;
-    } else if (c === '"') comillas = true;
-    else if (c === sep) { fila.push(celda); celda = ''; }
-    else if (c === '\n' || c === '\r') {
-      if (c === '\r' && limpio[i + 1] === '\n') i++;
-      fila.push(celda); celda = '';
-      if (fila.some((x) => x.trim())) filas.push(fila);
-      fila = [];
-    } else celda += c;
-  }
-  fila.push(celda);
-  if (fila.some((x) => x.trim())) filas.push(fila);
-  return filas;
-}
-
-const entero = (v) => {
-  const n = Number(String(v || '').replace(/[^\d-]/g, ''));
-  return Number.isFinite(n) ? n : 0;
-};
-
-/** CSV → pacientes listos para guardar, más las filas que no se pudieron usar y por qué. */
-export function interpretarCsv(texto) {
-  const [cabecera, ...cuerpo] = leerCsv(texto);
-  if (!cabecera) return { pacientes: [], saltados: [{ fila: 0, motivo: 'El archivo está vacío.' }] };
-  const indice = {};
-  cabecera.forEach((h, i) => {
-    const n = norm(h);
-    for (const [campo, re] of Object.entries(COLUMNAS)) if (indice[campo] === undefined && re.test(n)) indice[campo] = i;
-  });
-  if (indice.telefono === undefined || indice.nombre === undefined) {
-    return { pacientes: [], saltados: [{ fila: 1, motivo: 'Faltan las columnas Celular y Nombre en la primera fila.' }] };
-  }
-  const val = (fila, campo) => (indice[campo] === undefined ? '' : String(fila[indice[campo]] || '').trim());
-  const pacientes = [];
-  const saltados = [];
+/** Pacientes de la web → formato local. Se saltan los sin celular válido y los celulares repetidos (queda el primero). */
+export function desdeWeb(lista) {
   const vistos = new Set();
-  cuerpo.forEach((fila, i) => {
-    const n = i + 2;
-    const tel = telefonoWa(val(fila, 'telefono'));
-    const nombre = val(fila, 'nombre');
-    if (!nombre) return saltados.push({ fila: n, motivo: 'sin nombre' });
-    if (!/^569\d{8}$/.test(tel)) return saltados.push({ fila: n, motivo: `${nombre}: celular falta o no es válido` });
-    if (vistos.has(tel)) return saltados.push({ fila: n, motivo: `${nombre}: el celular ${tel} se repite con otro paciente` });
+  const out = [];
+  for (const p of lista || []) {
+    const tel = web.telefonoWa(p.telefono);
+    if (!/^569\d{8}$/.test(tel) || vistos.has(tel)) continue;
     vistos.add(tel);
-    const correo = val(fila, 'correo');
-    pacientes.push({
+    out.push({
       telefono: tel,
-      nombre,
-      apellidos: val(fila, 'apellidos') || null,
-      rut: normalizarRut(val(fila, 'rut')) || null,
-      correo: correoValido(correo) ? correo.toLowerCase() : null,
-      nacimiento: /^\d{4}-\d{2}-\d{2}$/.test(val(fila, 'nacimiento')) ? val(fila, 'nacimiento') : null,
-      estado: estadoDe(val(fila, 'estado')),
-      tratamientos: val(fila, 'tratamientos') || null,
-      presupuesto: entero(val(fila, 'presupuesto')),
-      pagado: entero(val(fila, 'pagado')),
-      ultima_atencion: val(fila, 'ultima_atencion') || null,
-      plan_generado: val(fila, 'plan_generado') || null,
+      nombre: String(p.nombre || '').trim() || 'Paciente',
+      apellidos: String(p.apellidos || '').trim() || null,
+      rut: normalizarRut(p.rut) || null,
+      correo: correoValido(p.correo) ? String(p.correo).trim().toLowerCase() : null,
+      nacimiento: /^\d{4}-\d{2}-\d{2}$/.test(p.nacimiento || '') ? p.nacimiento : null,
+      estado: estadoDe(p.estado),
+      tratamientos: String(p.tratamientos || '').trim() || null,
+      presupuesto: Number(p.presupuesto) || 0,
+      pagado: Number(p.pagado) || 0,
+      ultima_atencion: null,
+      plan_generado: p.planGenerado || null,
     });
-  });
-  return { pacientes, saltados };
+  }
+  return out;
 }
 
-export function importarCsv(texto) {
-  const { pacientes, saltados } = interpretarCsv(texto);
-  const r = pacientes.length ? guardarPacientes(pacientes) : { nuevos: 0, actualizados: 0 };
-  return { ...r, saltados };
+let ultimaSync = 0;
+let enCurso = null;
+
+/** Trae la lista de la web Albar. `siPasaron`: no vuelve a pedirla si se trajo hace menos de esos milisegundos. */
+export async function sincronizarPacientes({ siPasaron = 0 } = {}) {
+  if (Date.now() - ultimaSync < siPasaron) return null;
+  enCurso ??= (async () => {
+    try {
+      const n = reemplazarPacientes(desdeWeb(await web.pacientes()));
+      ultimaSync = Date.now();
+      return n;
+    } finally {
+      enCurso = null;
+    }
+  })();
+  return enCurso;
 }
 
 export const nombreCompleto = (p) => [p.nombre, p.apellidos].filter(Boolean).join(' ');

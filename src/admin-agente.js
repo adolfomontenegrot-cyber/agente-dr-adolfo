@@ -6,7 +6,7 @@ import { getDb, addMensaje, getHistorial, getPaciente, getPacientePorRut, buscar
 import { promptAdmin } from './prompt.js';
 import { armarMensajes } from './agente.js';
 import { enviarTexto } from './whatsapp.js';
-import { ESTADOS, nombreCompleto } from './pacientes.js';
+import { ESTADOS, nombreCompleto, sincronizarPacientes } from './pacientes.js';
 import { proponerAgenda, proponerInvitacion, enviarLote, resumenOrdenes } from './ordenes.js';
 import { etiquetaFechaHora } from './calendar.js';
 import { normalizarRut } from './util.js';
@@ -99,6 +99,7 @@ export const definiciones = [
 export async function ejecutar(nombre, input, turno) {
   switch (nombre) {
     case 'buscar_paciente': {
+      await sincronizarPacientes({ siPasaron: 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
       const t = String(input.texto || '').trim();
       const rut = normalizarRut(t);
       const tel = telefonoWa(t);

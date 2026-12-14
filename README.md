@@ -5,14 +5,14 @@ Agente de IA que atiende el WhatsApp del Dr. Adolfo (+56 9 8742 3993) y agenda e
 Qué hace:
 
 - **Leads nuevos.** Se presenta como asistente virtual y hace el discovery. Valida en un mensaje aparte. Ofrece dos horas en días distintos y cobra la primera consulta ($25.000) con el link de Mercado Pago de la web. Pide el nombre y el correo antes de reservar, y el RUT después del pago.
-- **Pacientes conocidos.** Los reconoce por su celular (lista cargada desde Dentalink), así que no les hace discovery ni les cobra la primera consulta. Los invita a comenzar, agenda su sesión o control y deriva lo clínico al Dr.
+- **Pacientes conocidos.** Los reconoce por su celular, con la lista de pacientes de la web Albar (que se carga en Albar con su Estado y Tratamientos), así que no les hace discovery ni les cobra la primera consulta. Los invita a comenzar, agenda su sesión o control y deriva lo clínico al Dr.
 - **Órdenes del Dr. Adolfo por WhatsApp.** Escríbele desde tu número personal, por ejemplo *"agenda a Yasna y a Jaime"*:
   1. Busca a los pacientes y arma un bloque de horas seguidas, pegado a los que ya tienes agendados.
   2. Te muestra la propuesta y **espera tu "sí" en un mensaje nuevo** antes de escribirle a nadie.
   3. Cuando apruebas, reserva las horas y les pregunta si pueden asistir.
   4. Entiende "sí", "no" u "otro día": confirma, libera la hora o busca otra.
   5. Al que confirma le manda la confirmación por WhatsApp, y a ti te avisa de cada respuesta.
-- **Página privada** (`/panel`, con clave). Muestra cómo van las órdenes, permite invitar con casillas a los que no han empezado (o a control) y cargar o actualizar la lista de pacientes.
+- **Página en el panel de Albar** ("Asistente WhatsApp", para recepción y el Dr. Adolfo). Muestra cómo van las órdenes y permite marcar pacientes con casillas para agendarlos en bloque o invitarlos a comenzar o a control, siempre viendo la propuesta antes de enviar. Habla con este agente por `/api/ordenes`, con la misma `BOT_API_SECRET`.
 - **Horas en bloque.** Siempre prefiere horas pegadas a pacientes ya agendados y días en que ya vas a la consulta.
 - **Urgencias.** Te avisa a tu WhatsApp personal y nunca le da ese número al paciente.
 
@@ -30,7 +30,8 @@ Los textos del agente se editan sin tocar código:
    - Anota los ids de los dos tratamientos y el tuyo como profesional.
 2. **En Railway:**
    - Crea un servicio nuevo desde este repositorio, con un volumen en `/data`.
-   - Copia las variables de `.env.example`. Usa el mismo `BOT_API_SECRET` que la web, y pon `ALBAR_WEB_URL`, los ids del paso 1 y una `PANEL_CLAVE` larga.
+   - Copia las variables de `.env.example`. Usa el mismo `BOT_API_SECRET` que la web, y pon `ALBAR_WEB_URL` y los ids del paso 1.
+   - En las variables de **albar-web** agrega `AGENTE_URL` (la dirección de este servicio) y `AGENTE_PROFESIONAL_ID` (tu id de profesional). Así aparece "Asistente WhatsApp" en el panel.
 3. **En Dualhook:** conecta el 3993 en coexistencia y apunta el webhook a `https://TU-APP.up.railway.app/webhook`.
 4. **En Meta, crea estas plantillas** (español, solo texto):
 
@@ -42,7 +43,7 @@ Los textos del agente se editan sin tocar código:
 | `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? |
 | `aviso_interno` | Aviso de tu asistente: {{1}} |
 
-5. **Carga los pacientes:** entra a `/panel/pacientes` y sube el CSV (Celular, Nombre, Apellidos, RUT, Correo, Nacimiento, Estado, Tratamientos…). Los que no tienen celular válido, o lo comparten con otro paciente, quedan listados para que los corrijas.
+5. **Carga los pacientes en Albar:** Panel → Pacientes → Cargar desde Excel, con el CSV que trae Estado y Tratamientos. El agente copia la lista cada 10 minutos, y al tiro cuando le escribe un número que no conoce. Los que no tienen celular válido, o lo comparten con otro paciente, no se pueden reconocer: corrígelos en la ficha.
 6. **Prueba con otro teléfono** antes de abrirlo a pacientes reales.
 
 ---

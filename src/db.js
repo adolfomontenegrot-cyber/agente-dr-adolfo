@@ -133,6 +133,17 @@ export function guardarPacientes(lista) {
   return { nuevos, actualizados };
 }
 
+/** Deja la lista igual a la de la web Albar (la fuente es Albar: aquí solo hay una copia). */
+export function reemplazarPacientes(lista) {
+  const d = getDb();
+  const insertar = d.prepare(`INSERT INTO pacientes (${CAMPOS_PACIENTE.join(', ')}) VALUES (${CAMPOS_PACIENTE.map((c) => '@' + c).join(', ')})`);
+  d.transaction(() => {
+    d.prepare('DELETE FROM pacientes').run();
+    for (const p of lista) insertar.run(Object.fromEntries(CAMPOS_PACIENTE.map((c) => [c, p[c] ?? null])));
+  })();
+  return lista.length;
+}
+
 export const getPaciente = (telefono) => getDb().prepare('SELECT * FROM pacientes WHERE telefono = ?').get(telefono);
 export const getPacientePorRut = (rut) => getDb().prepare('SELECT * FROM pacientes WHERE rut = ?').get(rut);
 export const listPacientes = () => getDb().prepare('SELECT * FROM pacientes ORDER BY apellidos, nombre').all();
