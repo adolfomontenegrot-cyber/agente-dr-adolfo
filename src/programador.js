@@ -1,0 +1,235 @@
+// Tareas automáticas cada 5 minutos: recordatorios 24 h antes, horas sin pago y seguimiento de leads.
+import { DateTime } from 'luxon';
+import { config } from './config.js';
+import { negocio } from './negocio.js';
+import { getDb, getContacto, updateCita, updateContacto, citasActivas, citasActivasDe, listContactos, getPaciente, ordenesAbiertasDe } from './db.js';
+import { borrarEvento, etiquetaFechaHora } from './calendar.js';
+import { ventanaAbierta } from './whatsapp.js';
+import { enviar, enviarConBotones, enviarPlantillaRegistrada, avisarAdmin } from './salida.js';
+import { crearCita, getCitaPorWebId } from './db.js';
+import * as web from './web.js';
+import { enviarConfirmacionWeb } from './herramientas-web.js';
+import { plata } from './util.js';
+
+const ZONA = negocio.zonaHoraria;
+const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
+const primerNombre = (c) => (c.nombre_completo || c.nombre_whatsapp || '').split(' ')[0];
+
+// ----------------------------------------------------- Recordatorio de cita
+export async function recordatorios(ahora = DateTime.now().setZone(ZONA)) {
+  if (!horaDeEscribir(ahora)) return;
+  for (const cita of citasActivas()) {
+    if (cita.estado !== 'confirmada' || cita.recordatorio_enviado) continue;
+    const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
+    const horasFaltan = inicio.diff(ahora, 'hours').hours;
+    if (horasFaltan > negocio.recordatorioHorasAntes || horasFaltan < 2) continue;
+
+    const c = getContacto(cita.telefono);
+    const tipo = negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'cita';
+    const cuando = etiquetaFechaHora(cita.inicio);
+    try {
+      if (ventanaAbierta(c.ultimo_entrante)) {
+        await enviarConBotones(
+          cita.telefono,
+          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? 😊\nTe recuerdo tu ${tipo.toLowerCase()}: ${cuando}.\n📍 ${negocio.direccion}\n¿Me confirmas tu asistencia?`,
+          [
+            { id: `conf_${cita.id}`, titulo: 'Confirmo' },
+            { id: `reag_${cita.id}`, titulo: 'Necesito reagendar' },
+          ]
+        );
+      } else if (config.tplRecordatorio) {
+        await enviarPlantillaRegistrada(
+          cita.telefono,
+          config.tplRecordatorio,
+          [primerNombre(c) || 'hola', tipo.toLowerCase(), cuando],
+          `[Recordatorio por plantilla] ${tipo} ${cuando} — botones: Confirmo / Necesito reagendar`
+        );
+      } else {
+        console.warn('Sin plantilla de recordatorio y ventana cerrada para', cita.telefono);
+      }
+      updateCita(cita.id, { recordatorio_enviado: 1 });
+    } catch (e) {
+      console.error('Recordatorio falló', cita.id, e.message);
+      if (String(e.message).includes('template')) updateCita(cita.id, { recordatorio_enviado: 1 });
+    }
+  }
+}
+
+// ------------------------------------------------- Horas con pago pendiente
+export async function pagosPendientes(ahora = DateTime.now().setZone(ZONA)) {
+  for (const cita of citasActivas()) {
+    if (cita.estado !== 'pendiente_pago') continue;
+    const creada = DateTime.fromSQL(cita.creado, { zone: 'utc' });
+    const inicio = DateTime.fromISO(cita.inicio);
+    const plazo = DateTime.min(creada.plus({ hours: negocio.pago.horasParaPagar }), inicio.minus({ hours: 2 }));
+    const c = getContacto(cita.telefono);
+
+    if (ahora >= plazo) {
+      updateCita(cita.id, { estado: 'liberada' });
+      await borrarEvento(cita.event_id);
+      updateContacto(cita.telefono, { estado: 'conversando' });
+      if (ventanaAbierta(c.ultimo_entrante) && c.bot_activo) {
+        await enviar(
+          cita.telefono,
+          `Hola, como no alcancé a recibir el comprobante, liberé la hora del ${etiquetaFechaHora(cita.inicio)}.\nSi quieres la buscamos de nuevo, me dices 😊`
+        ).catch((e) => console.error(e.message));
+      }
+      await avisarAdmin(`🕓 Hora liberada por falta de pago: ${c.nombre_completo || c.nombre_whatsapp || ''} +${cita.telefono} · ${etiquetaFechaHora(cita.inicio)}`);
+      continue;
+    }
+
+    // Recordatorio de pago a mitad de plazo
+    const mitad = creada.plus({ milliseconds: plazo.diff(creada).milliseconds / 2 });
+    if (!cita.aviso_pago_enviado && ahora >= mitad && horaDeEscribir(ahora) && c.bot_activo && ventanaAbierta(c.ultimo_entrante)) {
+      await enviar(
+        cita.telefono,
+        `Hola, ¿cómo estás? Te estoy guardando la hora del ${etiquetaFechaHora(cita.inicio)} 🙌\nCuando hagas el abono, mándame la foto del comprobante y queda confirmada.\n${negocio.pago.linkMercadoPago}`
+      ).catch((e) => console.error(e.message));
+      updateCita(cita.id, { aviso_pago_enviado: 1 });
+    }
+  }
+}
+
+// ------------------------------------------------ Seguimiento de leads mudos
+export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
+  const { desde, hasta } = negocio.horaPreferidaSeguimiento;
+  if (!horaDeEscribir(ahora, desde, hasta)) return;
+  for (const c of listContactos()) {
+    if (config.adminPhones.includes(c.telefono) || c.telefono.startsWith('admin:')) continue;
+    if (getPaciente(c.telefono) || ordenesAbiertasDe(c.telefono).length) continue; // pacientes y órdenes no son leads
+    if (!c.bot_activo || !['nuevo', 'conversando'].includes(c.estado)) continue;
+    if (!c.ultimo_entrante || !c.ultimo_saliente) continue;
+    if (new Date(c.ultimo_saliente) < new Date(c.ultimo_entrante)) continue; // la pelota está del lado del bot, no del paciente
+    if (citasActivasDe(c.telefono).length) continue;
+    const tope = c.motivo ? negocio.seguimientos.length : negocio.seguimientosSinRespuesta || negocio.seguimientos.length;
+    if (c.seguimientos_enviados >= tope) continue;
+    const paso = negocio.seguimientos[c.seguimientos_enviados];
+    if (!paso) continue;
+    const horas = ahora.diff(DateTime.fromISO(c.ultimo_entrante), 'hours').hours;
+    if (horas < paso.trasHoras) continue;
+
+    const ultimo = c.seguimientos_enviados === tope - 1;
+    try {
+      if (ventanaAbierta(c.ultimo_entrante)) {
+        await enviar(c.telefono, paso.texto);
+      } else if (config.tplSeguimiento) {
+        await enviarPlantillaRegistrada(c.telefono, config.tplSeguimiento, [primerNombre(c) || 'hola'], `[Seguimiento por plantilla] ${paso.texto}`);
+      }
+    } catch (e) {
+      console.error('Seguimiento falló', c.telefono, e.message);
+    }
+    updateContacto(c.telefono, {
+      seguimientos_enviados: c.seguimientos_enviados + 1,
+      estado: ultimo ? 'perdido' : undefined,
+    });
+  }
+}
+
+// --------------------------------------------- Modo web: sincronizar con la web
+/** Reservas que esperan pago: ¿ya pagaron en la web? ¿se venció la hora? */
+export async function pagosWeb(ahora = DateTime.now().setZone(ZONA)) {
+  for (const cita of citasActivas()) {
+    if (!cita.web_id || cita.estado !== 'pendiente_pago') continue;
+    let b;
+    try {
+      b = await web.verReserva(cita.web_id);
+    } catch (e) {
+      console.error('No pude revisar la reserva', cita.web_id, e.message);
+      continue;
+    }
+    const c = getContacto(cita.telefono);
+    const estado = web.estadoLocal(b);
+
+    if (estado === 'confirmada' || estado === 'asistencia_confirmada') {
+      const n = updateCita(cita.id, { estado });
+      if (!n.confirmacion_enviada) await enviarConfirmacionWeb(n).catch((e) => console.error(e.message));
+      await avisarAdmin(
+        `💰 Pagó online y quedó confirmada\n${c.nombre_completo || c.nombre_whatsapp || ''} · +${cita.telefono}\n` +
+          `${cita.tipo}${cita.profesional ? ' con ' + cita.profesional : ''} · ${etiquetaFechaHora(cita.inicio)} · ${plata(cita.abono)}`
+      );
+      continue;
+    }
+    if (estado !== 'pendiente_pago') {
+      updateCita(cita.id, { estado: estado === 'cancelada' ? 'cancelada' : 'liberada' });
+      updateContacto(cita.telefono, { estado: 'conversando' });
+      if (ventanaAbierta(c.ultimo_entrante) && c.bot_activo) {
+        await enviar(
+          cita.telefono,
+          `Hola, como no alcanzó a llegar el pago, se liberó la hora del ${etiquetaFechaHora(cita.inicio)}.\nSi quieres la buscamos de nuevo, me dices 😊`
+        ).catch((e) => console.error(e.message));
+      }
+      await avisarAdmin(`🕓 Hora liberada por falta de pago: ${c.nombre_completo || c.nombre_whatsapp || ''} +${cita.telefono} · ${etiquetaFechaHora(cita.inicio)}`);
+      continue;
+    }
+    // Sigue esperando: un recordatorio a la mitad del plazo
+    const creada = DateTime.fromSQL(cita.creado, { zone: 'utc' });
+    const vence = b.venceEn ? DateTime.fromISO(b.venceEn) : null;
+    if (!vence || cita.aviso_pago_enviado || !cita.pay_url) continue;
+    const mitad = creada.plus({ milliseconds: vence.diff(creada).milliseconds / 2 });
+    if (ahora >= mitad && horaDeEscribir(ahora, 8, 22) && c.bot_activo && ventanaAbierta(c.ultimo_entrante)) {
+      const quedan = Math.max(1, Math.round(vence.diff(ahora, 'minutes').minutes));
+      await enviar(
+        cita.telefono,
+        `Te sigo guardando la hora del ${etiquetaFechaHora(cita.inicio)} 🙌\nTe quedan ${quedan} min para pagar y dejarla confirmada:\n${cita.pay_url}`
+      ).catch((e) => console.error(e.message));
+      updateCita(cita.id, { aviso_pago_enviado: 1 });
+    }
+  }
+}
+
+/** Trae las reservas de los próximos 7 días de la web (también las hechas en la web o el panel) para recordarlas por WhatsApp. */
+export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA)) {
+  const desde = ahora.toISODate();
+  const hasta = ahora.plus({ days: 7 }).toISODate();
+  const reservas = await web.agenda(desde, hasta);
+  for (const b of reservas) {
+    const estado = web.estadoLocal(b);
+    const inicio = web.isoDe(b.fecha, b.inicio);
+    const fin = web.isoDe(b.fecha, b.fin);
+    const existente = getCitaPorWebId(b.id);
+    if (existente) {
+      const cambios = { estado, profesional: b.profesional, tipo: b.tratamiento };
+      if (existente.inicio !== inicio) Object.assign(cambios, { inicio, fin, recordatorio_enviado: 0 });
+      // Las que esperan pago las maneja pagosWeb (para avisar al paciente)
+      if (existente.estado === 'pendiente_pago') delete cambios.estado;
+      updateCita(existente.id, cambios);
+      continue;
+    }
+    if (estado !== 'confirmada' && estado !== 'asistencia_confirmada') continue;
+    const tel = web.telefonoWa(b.telefono);
+    if (tel.length < 11) continue;
+    const c = getContacto(tel);
+    if (!c.nombre_completo && b.nombre) updateContacto(tel, { nombre_completo: b.nombre });
+    if (!c.correo && b.correo) updateContacto(tel, { correo: b.correo });
+    crearCita({
+      telefono: tel, tipo: b.tratamiento, inicio, fin, estado, abono: b.abono,
+      web_id: b.id, profesional: b.profesional, confirmacion_enviada: 1,
+    });
+  }
+}
+
+let corriendo = false;
+export function iniciarProgramador() {
+  const tick = async () => {
+    if (corriendo) return;
+    corriendo = true;
+    try {
+      getDb();
+      if (config.modoWeb) {
+        await pagosWeb();
+        await sincronizarAgendaWeb().catch((e) => console.error('Sincronizar agenda web:', e.message));
+      } else {
+        await pagosPendientes();
+      }
+      await recordatorios();
+      await seguimientos();
+    } catch (e) {
+      console.error('Programador:', e);
+    } finally {
+      corriendo = false;
+    }
+  };
+  setTimeout(tick, 15_000);
+  // En modo web se revisa cada minuto, para confirmar los pagos al tiro
+  return setInterval(tick, (config.modoWeb ? 1 : 5) * 60_000);
+}

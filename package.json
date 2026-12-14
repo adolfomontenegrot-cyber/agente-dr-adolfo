@@ -1,0 +1,24 @@
+{
+  "name": "agente-dr-adolfo",
+  "version": "1.0.0",
+  "description": "Asistente de WhatsApp del Dr. Adolfo Montenegro: leads, pacientes conocidos, órdenes del Dr. y página privada. Agenda en la web Albar.",
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "probar": "node --env-file=.env src/probar.js",
+    "local": "node --env-file=.env src/index.js",
+    "test": "node --test test/*.test.js",
+    "webhook-360": "node --env-file=.env src/configurar-360.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
+    "better-sqlite3": "^13.2.0",
+    "express": "^5.3.0",
+    "googleapis": "^191.0.0",
+    "luxon": "^3.7.2"
+  }
+}

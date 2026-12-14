@@ -1,0 +1,209 @@
+# Asistente del Dr. Adolfo Montenegro
+
+Agente de IA que atiende el WhatsApp del Dr. Adolfo (+56 9 8742 3993) y agenda en la agenda de la web Albar. Es una copia aparte del agente de Clínica Albar: no lo toca.
+
+Qué hace:
+
+- **Leads nuevos.** Se presenta como asistente virtual y hace el discovery. Valida en un mensaje aparte. Ofrece dos horas en días distintos y cobra la primera consulta ($25.000) con el link de Mercado Pago de la web. Pide el nombre y el correo antes de reservar, y el RUT después del pago.
+- **Pacientes conocidos.** Los reconoce por su celular (lista cargada desde Dentalink), así que no les hace discovery ni les cobra la primera consulta. Los invita a comenzar, agenda su sesión o control y deriva lo clínico al Dr.
+- **Órdenes del Dr. Adolfo por WhatsApp.** Escríbele desde tu número personal, por ejemplo *"agenda a Yasna y a Jaime"*:
+  1. Busca a los pacientes y arma un bloque de horas seguidas, pegado a los que ya tienes agendados.
+  2. Te muestra la propuesta y **espera tu "sí" en un mensaje nuevo** antes de escribirle a nadie.
+  3. Cuando apruebas, reserva las horas y les pregunta si pueden asistir.
+  4. Entiende "sí", "no" u "otro día": confirma, libera la hora o busca otra.
+  5. Al que confirma le manda la confirmación por WhatsApp, y a ti te avisa de cada respuesta.
+- **Página privada** (`/panel`, con clave). Muestra cómo van las órdenes, permite invitar con casillas a los que no han empezado (o a control) y cargar o actualizar la lista de pacientes.
+- **Horas en bloque.** Siempre prefiere horas pegadas a pacientes ya agendados y días en que ya vas a la consulta.
+- **Urgencias.** Te avisa a tu WhatsApp personal y nunca le da ese número al paciente.
+
+Los textos del agente se editan sin tocar código:
+
+- `src/textos/prompt-paciente.md`: lo que habla con pacientes.
+- `src/textos/prompt-admin.md`: lo que habla contigo.
+- `src/textos/periodontitis.md`: preguntas frecuentes, basadas en la guía EFP S3 adaptada por SEPA.
+
+## Puesta en marcha
+
+1. **En la web Albar** (requiere el cambio "tratamientos internos" de albar-web):
+   - Crea **Primera consulta**: categoría Evaluación, $25.000, 60 min, solo con el Dr. Adolfo.
+   - Crea **Sesión de tratamiento**: categoría *Interno*, $0, 60 min, solo con el Dr. Adolfo. No aparece en la web pública.
+   - Anota los ids de los dos tratamientos y el tuyo como profesional.
+2. **En Railway:**
+   - Crea un servicio nuevo desde este repositorio, con un volumen en `/data`.
+   - Copia las variables de `.env.example`. Usa el mismo `BOT_API_SECRET` que la web, y pon `ALBAR_WEB_URL`, los ids del paso 1 y una `PANEL_CLAVE` larga.
+3. **En Dualhook:** conecta el 3993 en coexistencia y apunta el webhook a `https://TU-APP.up.railway.app/webhook`.
+4. **En Meta, crea estas plantillas** (español, solo texto):
+
+| Nombre | Texto |
+|---|---|
+| `orden_agenda` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Te reservamos una hora el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
+| `recaptura` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente empezar tu tratamiento de {{2}}. ¿Te gustaría agendar una hora para comenzar? |
+| `control` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Ya es momento de tu control de encías, para revisar cómo han respondido al tratamiento. ¿Te ayudo a agendar? |
+| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? |
+| `aviso_interno` | Aviso de tu asistente: {{1}} |
+
+5. **Carga los pacientes:** entra a `/panel/pacientes` y sube el CSV (Celular, Nombre, Apellidos, RUT, Correo, Nacimiento, Estado, Tratamientos…). Los que no tienen celular válido, o lo comparten con otro paciente, quedan listados para que los corrijas.
+6. **Prueba con otro teléfono** antes de abrirlo a pacientes reales.
+
+---
+
+# (Base) Agente de WhatsApp · Clínica Dental Albar
+
+Bot propio que atiende el WhatsApp de la clínica con Claude:
+
+- Responde dudas y da solo los valores permitidos (evaluación $10.000 y limpieza $35.000). Lo demás lo lleva a evaluación.
+- Califica a cada persona (caliente / tibio / frío), anota el motivo en lenguaje clínico y guarda de qué anuncio llegó.
+- Agenda en tu Google Calendar. Nunca ofrece horas para el mismo día, prefiere horas pegadas a pacientes ya agendados y ofrece un día por línea.
+- Sigue tu orden de cierre: hora → datos (nombre, RUT validado, nacimiento, correo) → link de Mercado Pago → foto del comprobante.
+- Lee el comprobante con la imagen o el PDF y confirma solo. Manda el resumen de la cita y te avisa para que verifiques el pago.
+- Si no pagan en 12 h, recuerda una vez y después libera la hora.
+- Recuerda la cita 24 h antes con botones "Confirmo" / "Necesito reagendar".
+- Hace seguimiento a los leads que dejan de responder: máximo 3 intentos, nunca de noche y nunca sobre un "no".
+- Te pasa el chat a ti ante urgencias, reclamos o lo que no sepa, y en ese chat deja de responder.
+
+En la agenda, las citas sin pago salen en amarillo (🟡 PENDIENTE PAGO) y las confirmadas en verde (✅). Las que el paciente confirmó en el recordatorio salen como ✅✅.
+
+---
+
+## 1. Pruébalo en tu computador (10 minutos)
+
+Solo necesitas una clave de la API de Claude. WhatsApp y Google todavía no hacen falta.
+
+1. Instala Node.js 22 o superior desde nodejs.org.
+2. Descomprime la carpeta, abre una terminal dentro de ella y corre `npm install`.
+3. Copia `.env.example` como `.env` y pega tu `ANTHROPIC_API_KEY` (la sacas en console.anthropic.com → API Keys).
+4. Corre `npm run probar` y chatea como si fueras un paciente. Escribe `/foto` para simular que mandas el comprobante.
+
+Ahí ajustas el tono y las reglas antes de exponerlo a pacientes reales.
+
+## 2. Qué revisar en `src/negocio.js`
+
+Todo lo de la clínica está en ese archivo. Lo marcado con ⚠️ lo dejé supuesto:
+
+- **Dirección**: puse 7 Norte 645, of. 906. Confirma que es la de Albar.
+- **Horario**: lunes a viernes, 10:00–13:00 y 14:30–19:00 (viernes hasta 18:00). Cámbialo a tus días reales.
+- **Abono en la limpieza**: dejé $10.000 de abono también para la higiene. Si no lo quieres, pon `abono: 0` y la hora se confirma apenas da los datos.
+- **Fonasa / isapre**: dejé "atención particular, sin bonos Fonasa".
+- **Feriados y vacaciones**: en `diasBloqueados`.
+
+## 3. Agenda: la web Albar (recomendado)
+
+El bot usa la **misma agenda de tu web** (albar-web en Railway): mismos tratamientos, precios, profesionales, horarios, bloqueos y pagos (Flow / Mercado Pago). Lo que se reserva por WhatsApp aparece en el panel como reserva con origen `whatsapp`.
+
+1. Inventa una clave larga (40+ caracteres). Ponla en **los dos** servicios de Railway:
+   - `albar-web` → Variables → `BOT_API_SECRET=…`
+   - `agente-albar` → Variables → `BOT_API_SECRET=…` (la misma) y `ALBAR_WEB_URL=https://albar-web-production.up.railway.app`
+2. Listo. El bot deja de usar Google Calendar.
+
+Cómo funciona:
+- Ofrece horas que calcula la web (respeta turnos, bloqueos y el sillón).
+- Cuando el paciente elige y da sus datos, crea la reserva en la web y le manda el **link de pago** de la web. La hora se guarda `MINUTOS_PARA_PAGAR` minutos.
+- Cada minuto revisa si pagó: si pagó, le manda el resumen por WhatsApp y te avisa; si no, libera la hora y le avisa.
+- Trae las reservas confirmadas de los próximos 7 días (también las hechas en la web o el panel) para mandar el recordatorio 24 h antes.
+- Reagendar, cancelar y "Confirmo" quedan registrados en la web.
+
+## 3b. Google Calendar (solo si no usas la web)
+
+1. En Google Calendar crea un calendario nuevo, por ejemplo "Clínica Albar". En su configuración copia el **ID del calendario** (`GOOGLE_CALENDAR_ID`).
+2. Entra a console.cloud.google.com, crea un proyecto y activa **Google Calendar API**.
+3. Ve a *IAM y administración → Cuentas de servicio*, crea una cuenta y, en *Claves*, descarga una clave **JSON**.
+4. Del JSON, copia `client_email` en `GOOGLE_CLIENT_EMAIL` y `private_key` en `GOOGLE_PRIVATE_KEY`.
+5. Vuelve a la configuración del calendario. En *Compartir con personas específicas* agrega el `client_email` con el permiso **"Hacer cambios en eventos"**.
+
+Lo que tú bloquees a mano en ese calendario (horas médicas, otros pacientes, vacaciones) el bot lo respeta.
+
+## 4A. WhatsApp con 360dialog (lo que estás usando)
+
+1. En app.360dialog.com da de alta el número. Si eliges **coexistencia**, puedes seguir usando la app WhatsApp Business en ese número y el bot a la vez.
+2. Cuando el número esté activo, genera su **API Key** y pégala en `D360_API_KEY`. Deja `WHATSAPP_PROVIDER=360dialog`.
+3. Inventa una clave larga para `WHATSAPP_VERIFY_TOKEN`. El bot rechaza cualquier mensaje que no la traiga.
+4. Con el bot ya publicado en Railway (paso 5), corre en tu computador:
+   `npm run webhook-360 -- https://TU-APP.up.railway.app/webhook`
+   Eso le dice a 360dialog adónde mandar los mensajes, junto con la clave secreta.
+5. Crea las plantillas de la tabla de más abajo desde el panel de 360dialog (sección de plantillas). Son las mismas que en Meta.
+
+Con coexistencia, cuando respondas tú desde la app, el bot se calla 12 h en ese chat.
+
+## 4B. WhatsApp con Meta directo (alternativa)
+
+**El número.** Con la API oficial, el número del bot no puede estar a la vez en la app normal de WhatsApp. Tienes dos caminos:
+
+- **Número dedicado para Albar (lo más simple).** Usa un chip nuevo, por ejemplo el que compraste para la agenda. Si ese chip tiene WhatsApp, primero borra esa cuenta.
+- **Coexistencia.** Permite usar la app WhatsApp Business y la API en el mismo número. Se activa a través de un proveedor (Embedded Signup), así que puedes preguntarle a tu proveedor de API de WhatsApp si lo ofrece. Si la usas, suscribe también el campo `smb_message_echoes`: cuando respondas tú desde la app, el bot se calla 12 h en ese chat.
+
+**Pasos:**
+
+1. En developers.facebook.com crea una app de tipo **Business** y agrégale el producto **WhatsApp**.
+2. En *WhatsApp → API Setup* agrega y verifica el número. Copia el **Phone number ID** (`WHATSAPP_PHONE_NUMBER_ID`).
+3. Crea el token permanente. En business.facebook.com → *Configuración → Usuarios del sistema*, crea un usuario administrador y asígnale la app y la cuenta de WhatsApp. Genera un token con los permisos `whatsapp_business_messaging` y `whatsapp_business_management` y pégalo en `WHATSAPP_TOKEN`.
+4. En *App settings → Basic*, copia el **App secret** en `WHATSAPP_APP_SECRET`.
+5. Cuando el servidor esté arriba (paso 6), ve a *WhatsApp → Configuration → Webhook*:
+   - Callback URL: `https://TU-APP.up.railway.app/webhook`
+   - Verify token: el mismo valor que pusiste en `WHATSAPP_VERIFY_TOKEN`
+   - Suscribe el campo **messages** (y `smb_message_echoes` si usas coexistencia).
+
+**Plantillas.** Créalas en *WhatsApp Manager → Plantillas*, en español y en categoría **Utilidad**. Fuera de la ventana de 24 h, WhatsApp solo deja escribir con plantillas aprobadas.
+
+| Nombre | Texto | Botones |
+|---|---|---|
+| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} en Clínica Dental Albar: {{3}}. ¿Nos confirmas tu asistencia? | Respuesta rápida: "Confirmo" y "Necesito reagendar" |
+| `aviso_interno` | Aviso del bot de Albar: {{1}} | — |
+| `seguimiento` (opcional, categoría Marketing) | Hola {{1}}, ¿cómo estás? Te escribo por tu consulta en Clínica Albar. ¿Te ayudo a dejar tu hora? | — |
+
+Si no creas `aviso_interno`, te llegan igual los avisos siempre que le hayas escrito algo al bot desde tu número en las últimas 24 h. Basta con mandarle "agenda" cada mañana.
+
+## 5. Railway
+
+1. Sube esta carpeta a un repositorio de GitHub y créalo como servicio nuevo en Railway (*New → GitHub Repo*). También puedes usar `railway up` desde la terminal.
+2. En *Variables* pega todo lo de `.env.example` con tus valores.
+3. En *Settings → Volumes* agrega un volumen montado en `/data` y deja `DATA_DIR=/data`. Sin el volumen, la base de datos se borra en cada despliegue.
+4. En *Settings → Networking* genera el dominio público. Esa es la URL del webhook.
+5. Abre `https://TU-APP.up.railway.app/`. Debe decir "Agente WhatsApp Clínica Albar funcionando ✅".
+
+## 6. Uso del día a día (desde tu WhatsApp personal)
+
+Escríbele al número del bot desde el número que pusiste en `ADMIN_PHONES`:
+
+| Comando | Qué hace |
+|---|---|
+| `agenda` | Lista las citas de los próximos 7 días |
+| `ficha 912345678` | Datos, motivo y notas del paciente |
+| `pausa 912345678` | El bot deja de responderle (tomas tú el chat) |
+| `activa 912345678` | El bot vuelve a responderle |
+| `pagado 912345678` | Marcas el abono como verificado |
+| `nopago 912345678` | La hora vuelve a "pendiente de pago" y el bot se pausa para que hables tú |
+
+Te llegan avisos de 🔥 leads calientes, 💰 horas pagadas (para verificar en Mercado Pago), 🙋 derivaciones, 🚨 urgencias, 🔁 reagendamientos, ❌ cancelaciones y 🕓 horas liberadas.
+
+Desde tu número no puedes probar como paciente. Para probar en WhatsApp real usa otro teléfono.
+
+## 7. Costos
+
+- **Claude**: se paga por uso en console.anthropic.com. El modelo por defecto es `claude-sonnet-5-5`. Puedes cambiar a `claude-haiku-5-5` en `CLAUDE_MODEL` si quieres algo más barato.
+- **WhatsApp**: responder a quien te escribe no se cobra. Las plantillas (recordatorios y seguimientos fuera de las 24 h) se cobran por mensaje según la tarifa de Meta para Chile.
+- **Railway**: el plan básico alcanza.
+
+## 8. Pruebas
+
+`npm test` corre 11 pruebas sin conectarse a nada:
+
+- RUT
+- cálculo de horas
+- webhook
+- una conversación completa de lead a hora confirmada
+- liberación de horas sin pago
+- seguimientos
+
+## Estructura
+
+```
+src/negocio.js       ← lo que editas: precios, horarios, reglas, textos
+src/prompt.js        ← personalidad y guion de venta del agente
+src/herramientas.js  ← lo que el agente puede hacer (buscar horas, reservar, cobrar…)
+src/agente.js        ← conversación con Claude
+src/calendar.js      ← Google Calendar y cálculo de horas
+src/programador.js   ← recordatorios, pagos pendientes y seguimientos (cada 5 min)
+src/admin.js         ← tus comandos
+src/index.js         ← servidor y webhook
+src/probar.js        ← chat de prueba en la terminal
+```

@@ -1,0 +1,162 @@
+// Servidor: recibe los mensajes de WhatsApp (webhook de Meta) y los pasa al agente.
+import express from 'express';
+import { DateTime } from 'luxon';
+import { config } from './config.js';
+import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita } from './db.js';
+import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia } from './whatsapp.js';
+import { procesarTurnoSeguro } from './agente.js';
+import { comandoAdmin } from './admin.js';
+import { iniciarProgramador } from './programador.js';
+import { actualizarEvento, COLORES, etiquetaFechaHora } from './calendar.js';
+import { enviar } from './salida.js';
+import { negocio } from './negocio.js';
+import { confirmarAsistencia as confirmarAsistenciaWeb } from './web.js';
+import { citaDeOrdenConfirmada } from './ordenes.js';
+import { rutasPanel } from './panel.js';
+
+const ESPERA_MS = Number(process.env.ESPERA_MS || 5000); // junta mensajes seguidos antes de responder
+const PAUSA_TRAS_HUMANO_H = Number(process.env.PAUSA_TRAS_HUMANO_H || 12);
+
+// ------------------------------------------------------- Cola por paciente
+const colas = new Map(); // telefono → { timer, adjuntos: Promise[], corriendo, pendiente }
+
+function encolar(telefono, adjuntoPromesa) {
+  let q = colas.get(telefono);
+  if (!q) colas.set(telefono, (q = { timer: null, adjuntos: [], corriendo: false, pendiente: false }));
+  if (adjuntoPromesa) q.adjuntos.push(adjuntoPromesa);
+  clearTimeout(q.timer);
+  q.timer = setTimeout(() => correr(telefono), ESPERA_MS);
+}
+
+async function correr(telefono) {
+  const q = colas.get(telefono);
+  if (!q) return;
+  q.timer = null;
+  if (q.corriendo) {
+    q.pendiente = true;
+    return;
+  }
+  q.corriendo = true;
+  const promesas = q.adjuntos.splice(0);
+  try {
+    const adjuntos = (await Promise.allSettled(promesas))
+      .filter((r) => r.status === 'fulfilled' && r.value)
+      .map((r) => r.value);
+    if (botActivo(getContacto(telefono))) await procesarTurnoSeguro({ telefono, adjuntos });
+  } finally {
+    q.corriendo = false;
+    if (q.pendiente) {
+      q.pendiente = false;
+      encolar(telefono);
+    } else if (!q.adjuntos.length && !q.timer) {
+      colas.delete(telefono);
+    }
+  }
+}
+
+function botActivo(c) {
+  if (!c.bot_activo) return false;
+  if (c.pausado_hasta && new Date(c.pausado_hasta) > new Date()) return false;
+  return true;
+}
+
+// ------------------------------------------------------- Manejo de eventos
+async function manejarEvento(ev) {
+  if (yaProcesado(ev.waId)) return;
+
+  // Adolfo respondió desde la app de WhatsApp Business → el bot se calla un rato en ese chat
+  if (ev.tipo === 'eco') {
+    if (ev.texto) addMensaje(ev.telefono, 'assistant', `[Respondió el Dr. Adolfo personalmente] ${ev.texto}`);
+    updateContacto(ev.telefono, {
+      pausado_hasta: DateTime.now().plus({ hours: PAUSA_TRAS_HUMANO_H }).toISO(),
+      ultimo_saliente: new Date().toISOString(),
+    });
+    return;
+  }
+
+  const tel = ev.telefono;
+
+  // Comandos de Adolfo
+  if (config.adminPhones.includes(tel)) {
+    updateContacto(tel, { ultimo_entrante: new Date().toISOString() });
+    await comandoAdmin(tel, ev.texto || '');
+    return;
+  }
+
+  const contacto = getContacto(tel);
+  const cambios = { ultimo_entrante: new Date().toISOString(), seguimientos_enviados: 0 };
+  if (ev.nombre && ev.nombre !== contacto.nombre_whatsapp) cambios.nombre_whatsapp = ev.nombre;
+  if (ev.referral && !contacto.origen) {
+    const { headline, body, source_url, source_type, source_id } = ev.referral;
+    cambios.origen = JSON.stringify({ headline, body, source_url, source_type, source_id, fecha: new Date().toISOString() });
+  }
+  if (contacto.estado === 'perdido') cambios.estado = 'conversando'; // volvió a escribir
+  updateContacto(tel, cambios);
+
+  // Texto que queda en el historial
+  let texto = ev.texto || '';
+  if (ev.clase === 'audio') texto = '[El paciente mandó una nota de voz, que no puedes escuchar]';
+  if (ev.clase === 'image') texto = `[Envió una imagen]${texto ? ' ' + texto : ''}`;
+  if (ev.clase === 'document') texto = `[Envió un archivo${ev.media?.nombre ? ' ' + ev.media.nombre : ''}]${texto ? ' ' + texto : ''}`;
+  if (ev.clase === 'video') texto = '[Envió un video, que no puedes ver]';
+  if (!texto) return; // reacciones, etc.
+  addMensaje(tel, 'user', texto);
+
+  if (!botActivo(getContacto(tel))) return; // pausado: Adolfo responde a mano
+
+  marcarLeido(ev.waId);
+
+  // Botón "Confirmo" del recordatorio: respuesta inmediata, sin gastar en Claude
+  if (ev.botonId?.startsWith('conf_')) {
+    const cita = getCita(Number(ev.botonId.slice(5)));
+    if (cita && cita.telefono === tel && cita.estado === 'confirmada') {
+      const n = updateCita(cita.id, { estado: 'asistencia_confirmada' });
+      if (n.web_id) await confirmarAsistenciaWeb(n.web_id).catch((e) => console.error('Asistencia web', e.message));
+      else await actualizarEvento(n.event_id, { colorId: COLORES.asistencia_confirmada });
+      await enviar(tel, `¡Gracias! Te esperamos el ${etiquetaFechaHora(cita.inicio)} 😊\n📍 ${negocio.direccion}`);
+      await citaDeOrdenConfirmada(cita.id, { enviarConfirmacion: false }).catch((e) => console.error('Orden', e.message));
+      return;
+    }
+  }
+
+  let adjunto = null;
+  if (ev.media && (ev.media.mime?.startsWith('image/') || ev.media.mime === 'application/pdf')) {
+    adjunto = descargarMedia(ev.media.id).then((m) => m && { ...m, mime: ev.media.mime, nombre: ev.media.nombre });
+  }
+  encolar(tel, adjunto);
+}
+
+// ------------------------------------------------------------------ Server
+export function crearApp() {
+  const app = express();
+  app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => (req.rawBody = buf) }));
+
+  app.get('/', (_req, res) => res.send('Agente del Dr. Adolfo Montenegro funcionando ✅'));
+  rutasPanel(app);
+
+  // Verificación del webhook (Meta la llama una vez al configurarlo)
+  app.get('/webhook', (req, res) => {
+    if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === config.waVerifyToken()) {
+      return res.status(200).type('text/plain').send(String(req.query['hub.challenge']));
+    }
+    res.sendStatus(403);
+  });
+
+  app.post('/webhook', (req, res) => {
+    if (!webhookAutentico(req)) return res.sendStatus(401);
+    res.sendStatus(200); // Meta exige responder rápido; el trabajo sigue en segundo plano
+    for (const ev of parsearWebhook(req.body)) {
+      manejarEvento(ev).catch((e) => console.error('Error con evento', ev.waId, e));
+    }
+  });
+
+  return app;
+}
+
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
+  getDb();
+  crearApp().listen(config.port, () => console.log(`Escuchando en el puerto ${config.port}`));
+  iniciarProgramador();
+}
+
+export { manejarEvento };
