@@ -184,6 +184,8 @@ export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA))
   const hasta = ahora.plus({ days: 7 }).toISODate();
   const reservas = await web.agenda(desde, hasta);
   for (const b of reservas) {
+    // Solo las citas del Dr. Adolfo: los pacientes de otros profesionales de Albar no reciben mensajes desde su número
+    if (config.profesionalId && config.profesionalId !== 'any' && b.profesionalId && b.profesionalId !== config.profesionalId) continue;
     const estado = web.estadoLocal(b);
     const inicio = web.isoDe(b.fecha, b.inicio);
     const fin = web.isoDe(b.fecha, b.fin);

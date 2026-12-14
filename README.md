@@ -40,7 +40,7 @@ Los textos del agente se editan sin tocar código:
 | `orden_agenda` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Te reservamos una hora el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
 | `recaptura` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente empezar tu tratamiento de {{2}}. ¿Te gustaría agendar una hora para comenzar? |
 | `control` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Ya es momento de tu control de encías, para revisar cómo han respondido al tratamiento. ¿Te ayudo a agendar? |
-| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? |
+| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Te recuerdo tu {{2}} con el Dr. Adolfo Montenegro: {{3}}. ¿Nos confirmas tu asistencia? (con dos botones de respuesta rápida: *Confirmo* y *Necesito reagendar*) |
 | `primera_consulta` | Hola {{1}}, ¿cómo estás? Te escribe el asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
 | `aviso_interno` | Aviso de tu asistente: {{1}} |
 
