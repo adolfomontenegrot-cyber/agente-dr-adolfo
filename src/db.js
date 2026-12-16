@@ -107,6 +107,11 @@ export function getDb() {
       actualizado TEXT DEFAULT (datetime('now'))
     );
     CREATE INDEX IF NOT EXISTS idx_ordenes_tel ON ordenes(telefono);
+    -- Ajustes que el Dr. Adolfo cambia desde WhatsApp (pausa general, modo prueba)
+    CREATE TABLE IF NOT EXISTS ajustes (
+      clave TEXT PRIMARY KEY,
+      valor TEXT
+    );
   `);
   return db;
 }
@@ -297,4 +302,10 @@ export function yaProcesado(waId) {
   if (!waId) return false;
   const r = getDb().prepare('INSERT OR IGNORE INTO procesados (wa_id) VALUES (?)').run(waId);
   return r.changes === 0;
+}
+
+// ----------------------------------------------------------------- Ajustes
+export const getAjuste = (clave) => getDb().prepare('SELECT valor FROM ajustes WHERE clave = ?').get(clave)?.valor ?? null;
+export function setAjuste(clave, valor) {
+  getDb().prepare('INSERT INTO ajustes (clave, valor) VALUES (?, ?) ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor').run(clave, valor === null ? null : String(valor));
 }

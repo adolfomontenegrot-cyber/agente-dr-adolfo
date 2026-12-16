@@ -174,6 +174,13 @@ Escríbele al número del bot desde el número que pusiste en `ADMIN_PHONES`:
 | `activa 912345678` | El bot vuelve a responderle |
 | `pagado 912345678` | Marcas el abono como verificado |
 | `nopago 912345678` | La hora vuelve a "pendiente de pago" y el bot se pausa para que hables tú |
+| `estado` | Muestra si Mariana está en pausa general o en modo prueba |
+| `pausa todo` / `activa todo` | Apaga o prende a Mariana con todos (a ti te sigue respondiendo) |
+| `prueba 912345678` | Autoriza ese número en modo prueba |
+| `quitar 912345678` | Lo saca del modo prueba |
+| `prueba off` / `prueba on` | Mariana habla con todos / solo con los autorizados |
+
+**Modo prueba (viene encendido):** Mariana solo le escribe a los números autorizados. Si le escribe alguien más, no le responde y te avisa (máximo una vez cada 6 h por persona) para que contestes tú. Tampoco salen recordatorios, seguimientos ni órdenes a números no autorizados. Lo mismo pasa con `pausa todo`, pero con todos.
 
 Te llegan avisos de 🔥 leads calientes, 💰 horas pagadas (para verificar en Mercado Pago), 🙋 derivaciones, 🚨 urgencias, 🔁 reagendamientos, ❌ cancelaciones y 🕓 horas liberadas.
 
@@ -187,7 +194,7 @@ Desde tu número no puedes probar como paciente. Para probar en WhatsApp real us
 
 ## 8. Pruebas
 
-`npm test` corre 11 pruebas sin conectarse a nada:
+`npm test` corre las pruebas sin conectarse a nada:
 
 - RUT
 - cálculo de horas

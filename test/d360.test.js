@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+process.env.DB_FILE = ':memory:';
+process.env.MODO_PRUEBA = 'off';
 process.env.WHATSAPP_PROVIDER = '360dialog';
 process.env.WHATSAPP_VERIFY_TOKEN = 'clave-secreta';
 const { urlDescarga, webhookAutentico } = await import('../src/whatsapp.js');

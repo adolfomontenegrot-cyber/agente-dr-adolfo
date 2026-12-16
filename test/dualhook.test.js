@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+process.env.DB_FILE = ':memory:';
+process.env.MODO_PRUEBA = 'off';
 process.env.WHATSAPP_PROVIDER = 'dualhook';
 process.env.WHATSAPP_TOKEN = 'dh_live_prueba';
 process.env.WHATSAPP_PHONE_NUMBER_ID = '123456';

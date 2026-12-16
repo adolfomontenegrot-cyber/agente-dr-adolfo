@@ -1,6 +1,7 @@
 // Órdenes del Dr. Adolfo: agendar pacientes en bloque, invitar a comenzar o a control, y seguir sus respuestas.
 // Lo usan el chat del Dr. Adolfo (admin-agente.js), el agente de pacientes (responder_orden) y la página privada.
 import crypto from 'node:crypto';
+import { motivoBloqueo } from './control.js';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
 import { negocio } from './negocio.js';
@@ -167,6 +168,12 @@ export async function enviarLote(lote, { hastaId } = {}) {
   }
   const resultados = [];
   for (const o of ordenes) {
+    const bloqueo = motivoBloqueo(o.telefono);
+    if (bloqueo) {
+      // No se reserva ni se escribe; la propuesta queda pendiente para mandarla cuando se levante el bloqueo
+      resultados.push({ paciente: quien(o.telefono), ok: false, error: `no enviado (${bloqueo})` });
+      continue;
+    }
     try {
       if (o.tipo === 'agenda') await reservarOrden(o);
       await escribirOrden(getOrden(o.id));

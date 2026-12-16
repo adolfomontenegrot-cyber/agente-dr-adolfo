@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 
 process.env.DRY_RUN = 'true';
 process.env.DB_FILE = ':memory:';
+process.env.MODO_PRUEBA = 'off';
 process.env.WHATSAPP_PHONE_NUMBER_ID = 'test';
 process.env.WHATSAPP_TOKEN = 'test';
 process.env.ADMIN_PHONES = '56992395121';

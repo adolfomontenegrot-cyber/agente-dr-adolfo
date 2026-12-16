@@ -6,6 +6,7 @@ import { etiquetaFechaHora, actualizarEvento, COLORES } from './calendar.js';
 import { enviarTexto } from './whatsapp.js';
 import { soloDigitos, plata } from './util.js';
 import { procesarAdmin } from './admin-agente.js';
+import { setPausaGeneral, setModoPrueba, autorizarPrueba, quitarPrueba, resumenControl } from './control.js';
 
 const AYUDA = `Puedes escribirme normal, por ejemplo:
 "agenda a Yasna y a Jaime"
@@ -13,6 +14,12 @@ const AYUDA = `Puedes escribirme normal, por ejemplo:
 "¿quién confirmó?"
 
 Comandos rápidos:
+estado → ¿Mariana está en pausa o en modo prueba?
+pausa todo → Mariana deja de escribirle a todos
+activa todo → Mariana vuelve a funcionar
+prueba 56912345678 → autorizas ese número en modo prueba
+quitar 56912345678 → lo sacas del modo prueba
+prueba off → Mariana habla con todos · prueba on → solo con los autorizados
 agenda → próximas citas (7 días)
 pausa 56912345678 → el bot deja de responder a ese número
 activa 56912345678 → el bot vuelve a responder
@@ -28,8 +35,15 @@ function telDe(arg) {
 
 // Un comando rápido es la palabra sola ("agenda", "ayuda") o la palabra + un teléfono ("pausa 912345678").
 // Todo lo demás ("agenda a Yasna y a Jaime") lo entiende el asistente con Claude.
-export const esComandoRapido = (texto) =>
-  /^(agenda|hoy|ayuda|comandos)$/i.test(texto.trim()) || /^(pausa|activa|pagado|nopago|ficha)\s+\+?[\d\s]{8,}$/i.test(texto.trim());
+export const esComandoRapido = (texto) => {
+  const t = texto.trim();
+  return (
+    /^(agenda|hoy|ayuda|comandos|estado|prueba)$/i.test(t) ||
+    /^(pausa|activa)\s+todo$/i.test(t) ||
+    /^prueba\s+(on|off)$/i.test(t) ||
+    /^(pausa|activa|pagado|nopago|ficha|prueba|quitar)\s+\+?[\d\s]{8,}$/i.test(t)
+  );
+};
 
 export async function comandoAdmin(adminTel, texto) {
   if (!esComandoRapido(texto)) {
@@ -47,7 +61,26 @@ export async function comandoAdmin(adminTel, texto) {
   const c = (cmd || '').toLowerCase();
   let r;
 
-  if (c === 'agenda' || c === 'hoy') {
+  const a = arg.toLowerCase();
+  if (c === 'estado' || (c === 'prueba' && !arg)) {
+    r = resumenControl();
+  } else if (c === 'pausa' && a === 'todo') {
+    setPausaGeneral(true);
+    r = `⏸️ Listo, Mariana no le escribe a nadie (solo a ti). Si alguien le escribe, te aviso.\nPara reactivarla: "activa todo"`;
+  } else if (c === 'activa' && a === 'todo') {
+    setPausaGeneral(false);
+    r = `▶️ Mariana vuelve a funcionar.\n${resumenControl()}`;
+  } else if (c === 'prueba' && (a === 'on' || a === 'off')) {
+    setModoPrueba(a === 'on');
+    r = resumenControl();
+  } else if (c === 'prueba' && arg) {
+    autorizarPrueba(telDe(arg));
+    setModoPrueba(true);
+    r = `✅ +${telDe(arg)} autorizado.\n${resumenControl()}`;
+  } else if (c === 'quitar' && arg) {
+    quitarPrueba(telDe(arg));
+    r = `Listo, +${telDe(arg)} salió del modo prueba.\n${resumenControl()}`;
+  } else if (c === 'agenda' || c === 'hoy') {
     const hasta = DateTime.now().plus({ days: 7 });
     const lista = citasActivas().filter((x) => DateTime.fromISO(x.inicio) <= hasta && DateTime.fromISO(x.inicio) >= DateTime.now().minus({ hours: 2 }));
     r = lista.length

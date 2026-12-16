@@ -2,13 +2,14 @@
 import express from 'express';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
-import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita } from './db.js';
+import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste } from './db.js';
 import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia } from './whatsapp.js';
 import { procesarTurnoSeguro } from './agente.js';
 import { comandoAdmin } from './admin.js';
 import { iniciarProgramador } from './programador.js';
 import { actualizarEvento, COLORES, etiquetaFechaHora } from './calendar.js';
-import { enviar } from './salida.js';
+import { enviar, avisarAdmin } from './salida.js';
+import { motivoBloqueo } from './control.js';
 import { negocio } from './negocio.js';
 import { confirmarAsistencia as confirmarAsistenciaWeb } from './web.js';
 import { citaDeOrdenConfirmada } from './ordenes.js';
@@ -42,7 +43,7 @@ async function correr(telefono) {
     const adjuntos = (await Promise.allSettled(promesas))
       .filter((r) => r.status === 'fulfilled' && r.value)
       .map((r) => r.value);
-    if (botActivo(getContacto(telefono))) await procesarTurnoSeguro({ telefono, adjuntos });
+    if (botActivo(getContacto(telefono)) && !motivoBloqueo(telefono)) await procesarTurnoSeguro({ telefono, adjuntos });
   } finally {
     q.corriendo = false;
     if (q.pendiente) {
@@ -58,6 +59,20 @@ function botActivo(c) {
   if (!c.bot_activo) return false;
   if (c.pausado_hasta && new Date(c.pausado_hasta) > new Date()) return false;
   return true;
+}
+
+async function avisarBloqueado(tel, motivo, texto) {
+  const clave = `aviso_bloqueo:${tel}`;
+  const ultimo = getAjuste(clave);
+  if (ultimo && Date.now() - new Date(ultimo).getTime() < 6 * 3600 * 1000) return;
+  setAjuste(clave, new Date().toISOString());
+  const c = getContacto(tel);
+  const quien = c.nombre_completo || c.nombre_whatsapp || '';
+  const como =
+    motivo === 'pausa general'
+      ? 'Mariana está en pausa general, así que no le respondió.\nPara reactivarla: "activa todo"'
+      : `Estás en modo prueba y este número no está autorizado, así que Mariana no le respondió.\nPara que le responda: "prueba ${tel}" · para soltarla con todos: "prueba off"`;
+  await avisarAdmin(`📩 Te escribió ${quien} +${tel}:\n"${texto.slice(0, 200)}"\n${como}\nTambién puedes responderle tú desde la app.`);
 }
 
 // ------------------------------------------------------- Manejo de eventos
@@ -101,6 +116,13 @@ async function manejarEvento(ev) {
   if (ev.clase === 'video') texto = '[Envió un video, que no puedes ver]';
   if (!texto) return; // reacciones, etc.
   addMensaje(tel, 'user', texto);
+
+  // Pausa general o modo prueba: Mariana no responde y le avisa al Dr. Adolfo (máx. 1 aviso cada 6 h por persona)
+  const bloqueo = motivoBloqueo(tel);
+  if (bloqueo) {
+    await avisarBloqueado(tel, bloqueo, texto);
+    return;
+  }
 
   if (!botActivo(getContacto(tel))) return; // pausado: Adolfo responde a mano
 

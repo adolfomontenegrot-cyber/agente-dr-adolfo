@@ -1,6 +1,7 @@
 // Envío y recepción de mensajes por WhatsApp Cloud API, directo con Meta o a través de 360dialog.
 import crypto from 'node:crypto';
 import { config } from './config.js';
+import { motivoBloqueo } from './control.js';
 
 const es360 = () => config.waProvider === '360dialog';
 const esDualhook = () => config.waProvider === 'dualhook';
@@ -41,7 +42,18 @@ async function graph(pathname, body) {
 
 const msgs = () => (es360() ? 'messages' : `${config.waPhoneNumberId()}/messages`);
 
-export function enviarTexto(to, texto) {
+// Última barrera: con pausa general o modo prueba no sale nada a números no autorizados.
+function revisarDestino(to) {
+  const motivo = motivoBloqueo(to);
+  if (motivo) {
+    const e = new Error(`No enviado a +${to}: ${motivo}`);
+    e.bloqueado = true;
+    throw e;
+  }
+}
+
+export async function enviarTexto(to, texto) {
+  revisarDestino(to);
   return graph(msgs(), {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
@@ -52,7 +64,8 @@ export function enviarTexto(to, texto) {
 }
 
 // Hasta 3 botones; cada título máx. 20 caracteres.
-export function enviarBotones(to, texto, botones) {
+export async function enviarBotones(to, texto, botones) {
+  revisarDestino(to);
   return graph(msgs(), {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
@@ -72,10 +85,11 @@ export function enviarBotones(to, texto, botones) {
 }
 
 // Plantilla aprobada en Meta (única forma de escribir fuera de la ventana de 24 h).
-export function enviarPlantilla(to, nombre, parametros = []) {
+export async function enviarPlantilla(to, nombre, parametros = []) {
   const components = parametros.length
     ? [{ type: 'body', parameters: parametros.map((t) => ({ type: 'text', text: String(t) })) }]
     : [];
+  revisarDestino(to);
   return graph(msgs(), {
     messaging_product: 'whatsapp',
     to,

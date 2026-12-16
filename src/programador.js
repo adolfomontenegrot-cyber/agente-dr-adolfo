@@ -11,6 +11,7 @@ import * as web from './web.js';
 import { enviarConfirmacionWeb } from './herramientas-web.js';
 import { plata } from './util.js';
 import { sincronizarPacientes } from './pacientes.js';
+import { puedeHablarCon } from './control.js';
 
 const ZONA = negocio.zonaHoraria;
 const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
@@ -21,6 +22,7 @@ export async function recordatorios(ahora = DateTime.now().setZone(ZONA)) {
   if (!horaDeEscribir(ahora)) return;
   for (const cita of citasActivas()) {
     if (cita.estado !== 'confirmada' || cita.recordatorio_enviado) continue;
+    if (!puedeHablarCon(cita.telefono)) continue; // pausa general o modo prueba: se manda cuando se levante
     const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
     const horasFaltan = inicio.diff(ahora, 'hours').hours;
     if (horasFaltan > negocio.recordatorioHorasAntes || horasFaltan < 2) continue;
@@ -98,6 +100,7 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
   for (const c of listContactos()) {
     if (config.adminPhones.includes(c.telefono) || c.telefono.startsWith('admin:')) continue;
     if (getPaciente(c.telefono) || ordenesAbiertasDe(c.telefono).length) continue; // pacientes y órdenes no son leads
+    if (!puedeHablarCon(c.telefono)) continue;
     if (!c.bot_activo || !['nuevo', 'conversando'].includes(c.estado)) continue;
     if (!c.ultimo_entrante || !c.ultimo_saliente) continue;
     if (new Date(c.ultimo_saliente) < new Date(c.ultimo_entrante)) continue; // la pelota está del lado del bot, no del paciente
