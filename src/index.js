@@ -14,6 +14,7 @@ import { negocio } from './negocio.js';
 import { confirmarAsistencia as confirmarAsistenciaWeb } from './web.js';
 import { citaDeOrdenConfirmada } from './ordenes.js';
 import { rutasApi } from './api.js';
+import { transcribir, puedeTranscribir } from './transcribir.js';
 
 const ESPERA_MS = Number(process.env.ESPERA_MS || 5000); // junta mensajes seguidos antes de responder
 const PAUSA_TRAS_HUMANO_H = Number(process.env.PAUSA_TRAS_HUMANO_H || 12);
@@ -59,6 +60,19 @@ function botActivo(c) {
   if (!c.bot_activo) return false;
   if (c.pausado_hasta && new Date(c.pausado_hasta) > new Date()) return false;
   return true;
+}
+
+async function textoDeNotaDeVoz(ev) {
+  const sinAudio = '[El paciente mandó una nota de voz, que no puedes escuchar]';
+  if (!puedeTranscribir() || !ev.media?.id) return sinAudio;
+  try {
+    const audio = await descargarMedia(ev.media.id);
+    const t = audio && (await transcribir({ base64: audio.base64, mime: ev.media.mime || audio.mime }));
+    return t ? `[Nota de voz, transcrita] ${t}` : sinAudio;
+  } catch (e) {
+    console.error('No se pudo transcribir la nota de voz', e.message);
+    return sinAudio;
+  }
 }
 
 async function avisarBloqueado(tel, motivo, texto) {
@@ -110,7 +124,7 @@ async function manejarEvento(ev) {
 
   // Texto que queda en el historial
   let texto = ev.texto || '';
-  if (ev.clase === 'audio') texto = '[El paciente mandó una nota de voz, que no puedes escuchar]';
+  if (ev.clase === 'audio') texto = await textoDeNotaDeVoz(ev);
   if (ev.clase === 'image') texto = `[Envió una imagen]${texto ? ' ' + texto : ''}`;
   if (ev.clase === 'document') texto = `[Envió un archivo${ev.media?.nombre ? ' ' + ev.media.nombre : ''}]${texto ? ' ' + texto : ''}`;
   if (ev.clase === 'video') texto = '[Envió un video, que no puedes ver]';

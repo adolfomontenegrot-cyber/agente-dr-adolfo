@@ -188,6 +188,7 @@ export function parsearWebhook(body) {
           media: null,
         };
         if (m.type === 'image') ev.media = { id: m.image.id, mime: m.image.mime_type, caption: m.image.caption };
+        if (m.type === 'audio') ev.media = { id: m.audio.id, mime: m.audio.mime_type };
         if (m.type === 'document')
           ev.media = { id: m.document.id, mime: m.document.mime_type, nombre: m.document.filename, caption: m.document.caption };
         eventos.push(ev);

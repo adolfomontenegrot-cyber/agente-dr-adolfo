@@ -180,6 +180,8 @@ Escríbele al número del bot desde el número que pusiste en `ADMIN_PHONES`:
 | `quitar 912345678` | Lo saca del modo prueba |
 | `prueba off` / `prueba on` | Mariana habla con todos / solo con los autorizados |
 
+**Notas de voz:** si agregas `OPENAI_API_KEY` (o `GROQ_API_KEY`) en Railway, Mariana transcribe los audios y los responde. Sin clave, pide con amabilidad que le escriban.
+
 **Modo prueba (viene encendido):** Mariana solo le escribe a los números autorizados. Si le escribe alguien más, no le responde y te avisa (máximo una vez cada 6 h por persona) para que contestes tú. Tampoco salen recordatorios, seguimientos ni órdenes a números no autorizados. Lo mismo pasa con `pausa todo`, pero con todos.
 
 Te llegan avisos de 🔥 leads calientes, 💰 horas pagadas (para verificar en Mercado Pago), 🙋 derivaciones, 🚨 urgencias, 🔁 reagendamientos, ❌ cancelaciones y 🕓 horas liberadas.
