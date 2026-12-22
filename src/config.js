@@ -33,8 +33,9 @@ export const config = {
   templateLang: opt('WHATSAPP_TEMPLATE_LANG', 'es'),
   // Plantillas aprobadas en Meta (para escribir fuera de la ventana de 24 h). Vacío = no se usa.
   tplRecordatorio: opt('TEMPLATE_RECORDATORIO', 'recordatorio_cita'),
-  tplSeguimiento: opt('TEMPLATE_SEGUIMIENTO', ''),
-  tplAvisoAdmin: opt('TEMPLATE_AVISO_ADMIN', ''),
+  tplConfirmacion: opt('TEMPLATE_CONFIRMACION', 'confirmacion_cita'),
+  tplSeguimiento: opt('TEMPLATE_SEGUIMIENTO', 'seguimiento'),
+  tplAvisoAdmin: opt('TEMPLATE_AVISO_ADMIN', 'aviso_interno'),
 
   // Adolfo (admin): recibe avisos y puede mandar comandos al bot
   adminPhones: opt('ADMIN_PHONES', '')

@@ -14,7 +14,7 @@ process.env.BOT_API_SECRET = 'secreto-de-prueba-123456';
 const { DateTime } = await import('luxon');
 const db = await import('../src/db.js');
 const { procesarTurno, _usarClienteDePrueba } = await import('../src/agente.js');
-const { pagosWeb, sincronizarAgendaWeb } = await import('../src/programador.js');
+const { pagosWeb, sincronizarAgendaWeb, confirmacionesExternas } = await import('../src/programador.js');
 const web = await import('../src/web.js');
 
 const TEL = '56911112222';
@@ -24,6 +24,7 @@ const pasado = DateTime.now().setZone('America/Santiago').plus({ days: 2 }).toIS
 // ---- Web simulada
 const llamadas = [];
 let estadoReserva = 'pendiente_pago';
+const reservasExtra = [];
 const reserva = () => ({
   id: 'web-1', estado: estadoReserva, tratamientoId: 'primera-consulta', tratamiento: 'Primera consulta',
   profesionalId: 'adolfo', profesional: 'Dr. Adolfo Montenegro', fecha: manana, inicio: '15:00', fin: '15:30',
@@ -53,6 +54,7 @@ globalThis.fetch = async (url, opts = {}) => {
         reserva(),
         { ...reserva(), id: 'web-2', estado: 'confirmada', origen: 'web', nombre: 'Pedro Pérez', telefono: '9 8888 7777', correo: 'p@x.cl' },
         { ...reserva(), id: 'web-3', estado: 'cancelada', telefono: '977776666' },
+        ...reservasExtra,
       ],
     });
   return json({ error: 'no simulado' }, 404);
@@ -153,4 +155,22 @@ test('sincroniza reservas hechas en la web para recordarlas por WhatsApp', async
   assert.equal(pedro.confirmacion_enviada, 1, 'no le reenvía confirmación');
   assert.equal(db.getContacto('56988887777').nombre_completo, 'Pedro Pérez');
   assert.equal(db.getCitaPorWebId('web-3'), undefined, 'las canceladas no se traen');
+});
+
+test('si el Dr. agenda por fuera de Mariana, al paciente le llega la confirmación', async () => {
+  // La primera sincronización (test anterior) no le escribió a nadie; una reserva nueva sí queda pendiente
+  reservasExtra.push({ ...reserva(), id: 'web-4', estado: 'confirmada', origen: 'panel', nombre: 'Yasna Díaz', telefono: '+56 9 3333 4444', tratamiento: 'Sesión de tratamiento' });
+  await sincronizarAgendaWeb();
+  const yasna = db.getCitaPorWebId('web-4');
+  assert.equal(yasna.confirmacion_enviada, 2);
+  assert.equal(db.getCitaPorWebId('web-2').confirmacion_enviada, 1);
+
+  const deNoche = DateTime.now().setZone('America/Santiago').set({ hour: 23, minute: 0 });
+  await confirmacionesExternas(deNoche);
+  assert.equal(db.getCita(yasna.id).confirmacion_enviada, 2, 'de noche espera');
+
+  const enLaManana = DateTime.now().setZone('America/Santiago').set({ hour: 10, minute: 0 });
+  await confirmacionesExternas(enLaManana);
+  assert.equal(db.getCita(yasna.id).confirmacion_enviada, 1);
+  assert.match(db.getHistorial('56933334444', 10).map((m) => m.texto).join('\n'), /Soy Mariana[\s\S]*Tu sesión de tratamiento quedó agendada para el/);
 });

@@ -12,6 +12,7 @@ import { enviarConfirmacionWeb } from './herramientas-web.js';
 import { plata } from './util.js';
 import { sincronizarPacientes } from './pacientes.js';
 import { puedeHablarCon } from './control.js';
+import { getAjuste, setAjuste } from './db.js';
 
 const ZONA = negocio.zonaHoraria;
 const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
@@ -184,8 +185,9 @@ export async function pagosWeb(ahora = DateTime.now().setZone(ZONA)) {
 /** Trae las reservas de los próximos 7 días de la web (también las hechas en la web o el panel) para recordarlas por WhatsApp. */
 export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA)) {
   const desde = ahora.toISODate();
-  const hasta = ahora.plus({ days: 7 }).toISODate();
+  const hasta = ahora.plus({ days: 31 }).toISODate();
   const reservas = await web.agenda(desde, hasta);
+  const primeraVez = !getAjuste('agenda_sincronizada');
   for (const b of reservas) {
     // Solo las citas del Dr. Adolfo: los pacientes de otros profesionales de Albar no reciben mensajes desde su número
     if (config.profesionalId && config.profesionalId !== 'any' && b.profesionalId && b.profesionalId !== config.profesionalId) continue;
@@ -207,10 +209,49 @@ export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA))
     const c = getContacto(tel);
     if (!c.nombre_completo && b.nombre) updateContacto(tel, { nombre_completo: b.nombre });
     if (!c.correo && b.correo) updateContacto(tel, { correo: b.correo });
+    // Cita agendada por fuera de Mariana (el Dr. desde el panel, o la web): queda pendiente de confirmación (2).
+    // En la primera sincronización no se manda nada, para no escribirle a toda la agenda que ya existía.
     crearCita({
       telefono: tel, tipo: b.tratamiento, inicio, fin, estado, abono: b.abono,
-      web_id: b.id, profesional: b.profesional, confirmacion_enviada: 1,
+      web_id: b.id, profesional: b.profesional, confirmacion_enviada: primeraVez ? 1 : 2,
     });
+  }
+  if (primeraVez) setAjuste('agenda_sincronizada', new Date().toISOString());
+}
+
+// ------------------------------------------ Confirmación de citas agendadas por fuera
+export const TEXTO_CONFIRMACION = (nombre, tipo, cuando) =>
+  `Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Soy ${config.nombreAsistente}, la asistente virtual del Dr. Adolfo Montenegro.\n` +
+  `Tu ${tipo} quedó agendada para el ${cuando}.\n📍 ${negocio.direccion}\nSi necesitas cambiarla, respóndeme por aquí.`;
+
+export async function confirmacionesExternas(ahora = DateTime.now().setZone(ZONA)) {
+  if (!horaDeEscribir(ahora)) return; // de noche espera a la mañana
+  for (const cita of citasActivas()) {
+    if (cita.confirmacion_enviada !== 2) continue;
+    const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
+    if (inicio < ahora) {
+      updateCita(cita.id, { confirmacion_enviada: 1 });
+      continue;
+    }
+    if (!puedeHablarCon(cita.telefono)) continue; // modo prueba o pausa: se manda cuando se levante
+    const c = getContacto(cita.telefono);
+    const tipo = (negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'hora').toLowerCase();
+    const cuando = etiquetaFechaHora(cita.inicio);
+    const nombre = primerNombre(c);
+    const texto = TEXTO_CONFIRMACION(nombre, tipo, cuando);
+    try {
+      if (ventanaAbierta(c.ultimo_entrante)) {
+        await enviar(cita.telefono, texto);
+      } else if (config.tplConfirmacion) {
+        await enviarPlantillaRegistrada(cita.telefono, config.tplConfirmacion, [nombre || 'hola', tipo, cuando], texto);
+      } else {
+        continue;
+      }
+      updateCita(cita.id, { confirmacion_enviada: 1 });
+    } catch (e) {
+      console.error('Confirmación de cita falló', cita.id, e.message);
+      if (String(e.message).includes('template')) updateCita(cita.id, { confirmacion_enviada: 1 });
+    }
   }
 }
 
@@ -225,6 +266,7 @@ export function iniciarProgramador() {
         await sincronizarPacientes({ siPasaron: 10 * 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
         await pagosWeb();
         await sincronizarAgendaWeb().catch((e) => console.error('Sincronizar agenda web:', e.message));
+        await confirmacionesExternas().catch((e) => console.error('Confirmaciones:', e.message));
       } else {
         await pagosPendientes();
       }

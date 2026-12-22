@@ -33,16 +33,18 @@ Los textos del agente se editan sin tocar código:
    - Copia las variables de `.env.example`. Usa el mismo `BOT_API_SECRET` que la web, y pon `ALBAR_WEB_URL` y los ids del paso 1.
    - En las variables de **albar-web** agrega `AGENTE_URL` (la dirección de este servicio) y `AGENTE_PROFESIONAL_ID` (tu id de profesional). Así aparece "Asistente WhatsApp" en el panel.
 3. **En Dualhook:** conecta el 3993 en coexistencia y apunta el webhook a `https://TU-APP.up.railway.app/webhook`.
-4. **En Meta, crea estas plantillas** (español, solo texto):
+4. **Plantillas de Meta** (español; ya creadas en la cuenta de Mariana el 22 dic 2026):
 
-| Nombre | Texto |
-|---|---|
-| `orden_agenda` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de agendarte: te reservamos el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
-| `recaptura` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de ayudarte a comenzar tu tratamiento de {{2}} 🦷 ¿Te busco una hora? |
-| `control` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Tengo la misión de agendarte tu control de encías 🦷 ¿Te busco una hora? |
-| `recordatorio_cita` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Te recuerdo tu {{2}}: {{3}}. ¿Nos confirmas tu asistencia? (con dos botones de respuesta rápida: *Confirmo* y *Necesito reagendar*) |
-| `primera_consulta` | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
-| `aviso_interno` | Aviso de tu asistente: {{1}} |
+| Nombre | Categoría | Texto |
+|---|---|---|
+| `recordatorio_cita` | Utilidad | Hola {{1}}, ¿cómo estás? Soy Mariana, la asistente virtual del Dr. Adolfo Montenegro. Te recuerdo tu {{2}} agendada para el {{3}}. 📍 7 Norte 645, of. 906, Viña del Mar. ¿Nos confirmas tu asistencia? (botones *Confirmo* / *Necesito reagendar*) |
+| `confirmacion_cita` | Utilidad | Hola {{1}}, ¿cómo estás? Soy Mariana… Tu {{2}} quedó agendada para el {{3}}. 📍 … Si necesitas cambiarla, respóndeme por aquí. (se manda cuando agendas tú desde el panel o alguien reserva en la web) |
+| `orden_agenda` | Utilidad | Hola {{1}}, ¿cómo estás? Soy Mariana… Tengo la misión de agendarte: te reservamos el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
+| `aviso_interno` | Utilidad | Aviso de Mariana para el Dr. Adolfo: {{1}} Respóndeme por aquí si necesitas algo más. (`TEMPLATE_AVISO_ADMIN=aviso_interno`) |
+| `recaptura` | Marketing | …Tengo la misión de ayudarte a comenzar tu tratamiento de {{2}} 🦷 ¿Te busco una hora? |
+| `control` | Marketing | …Tengo la misión de agendarte tu control de encías 🦷 ¿Te busco una hora? |
+| `primera_consulta` | Marketing | …Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
+| `seguimiento` | Marketing | …Te escribo por si te quedó alguna duda sobre tu evaluación de encías 🦷 ¿Te busco una hora? (`TEMPLATE_SEGUIMIENTO=seguimiento`) |
 
 5. **Carga los pacientes en Albar:** Panel → Pacientes → Cargar desde Excel, con el CSV que trae Estado y Tratamientos. El agente copia la lista cada 10 minutos, y al tiro cuando le escribe un número que no conoce. Los que no tienen celular válido, o lo comparten con otro paciente, no se pueden reconocer: corrígelos en la ficha.
 6. **Prueba con otro teléfono** antes de abrirlo a pacientes reales.
