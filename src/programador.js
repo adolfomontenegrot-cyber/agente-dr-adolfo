@@ -239,7 +239,7 @@ export async function pagosWeb(ahora = DateTime.now().setZone(ZONA)) {
       if (ventanaAbierta(c.ultimo_entrante) && c.bot_activo) {
         await enviar(
           cita.telefono,
-          `Hola, como no alcanzó a llegar el pago, se liberó la hora del ${etiquetaFechaHora(cita.inicio)}.\nSi quieres la buscamos de nuevo, me dices 😊`
+          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? Como no alcanzó a llegar el pago, se liberó la hora del ${etiquetaFechaHora(cita.inicio)}.\nSi quieres te busco otra, me dices 😊`
         ).catch((e) => console.error(e.message));
       }
       await avisarAdmin(`🕓 Hora liberada por falta de pago: ${c.nombre_completo || c.nombre_whatsapp || ''} +${cita.telefono} · ${etiquetaFechaHora(cita.inicio)}`);
@@ -254,7 +254,7 @@ export async function pagosWeb(ahora = DateTime.now().setZone(ZONA)) {
       const quedan = Math.max(1, Math.round(vence.diff(ahora, 'minutes').minutes));
       await enviar(
         cita.telefono,
-        `Te sigo guardando la hora del ${etiquetaFechaHora(cita.inicio)} 🙌\nTe quedan ${quedan} min para pagar y dejarla confirmada:\n${cita.pay_url}`
+        `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? Te sigo guardando la hora del ${etiquetaFechaHora(cita.inicio)} 🙌\n¿Te interesa mantenerla o la libero para otra persona?\nSi la quieres, te quedan ${quedan} min para pagar:\n${cita.pay_url}`
       ).catch((e) => console.error(e.message));
       updateCita(cita.id, { aviso_pago_enviado: 1 });
     }
