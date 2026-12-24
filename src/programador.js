@@ -11,7 +11,7 @@ import * as web from './web.js';
 import { enviarConfirmacionWeb } from './herramientas-web.js';
 import { plata } from './util.js';
 import { sincronizarPacientes } from './pacientes.js';
-import { puedeHablarCon } from './control.js';
+import { puedeHablarCon, motivoBloqueo } from './control.js';
 import { getAjuste, setAjuste } from './db.js';
 
 const ZONA = negocio.zonaHoraria;
@@ -255,6 +255,32 @@ export async function confirmacionesExternas(ahora = DateTime.now().setZone(ZONA
   }
 }
 
+// ---------------------------------------------- Aviso si un paciente quedó sin respuesta
+// Si el último mensaje de una conversación es del paciente y nadie (ni Mariana ni el Dr.) le contestó en 30 min,
+// le avisa al Dr. Adolfo. Un aviso por mensaje; de noche espera a la mañana.
+export async function avisosSinRespuesta(ahora = DateTime.now().setZone(ZONA)) {
+  if (!horaDeEscribir(ahora, 8, 22)) return;
+  const filas = getDb()
+    .prepare(
+      `SELECT m.telefono, m.id, m.texto FROM mensajes m
+       JOIN (SELECT telefono, MAX(id) AS id FROM mensajes WHERE telefono NOT LIKE 'admin:%' GROUP BY telefono) u ON u.id = m.id
+       WHERE m.rol = 'user' AND m.creado <= datetime('now', '-30 minutes') AND m.creado >= datetime('now', '-12 hours')`
+    )
+    .all();
+  for (const f of filas) {
+    if (config.adminPhones.includes(f.telefono)) continue;
+    if (motivoBloqueo(f.telefono)) continue; // modo prueba o pausa: ya se avisó al llegar
+    const clave = `aviso_silencio:${f.telefono}`;
+    if (getAjuste(clave) === String(f.id)) continue;
+    setAjuste(clave, String(f.id));
+    const c = getContacto(f.telefono);
+    const quien = c.nombre_completo || c.nombre_whatsapp || '';
+    await avisarAdmin(
+      `⏰ ${quien} +${f.telefono} lleva más de 30 min sin respuesta.\nSu último mensaje: "${f.texto.slice(0, 200)}"\nRespóndele desde la app de Mariana, o escribe "activa ${f.telefono}" si quieres que ella retome.`
+    );
+  }
+}
+
 let corriendo = false;
 export function iniciarProgramador() {
   const tick = async () => {
@@ -272,6 +298,7 @@ export function iniciarProgramador() {
       }
       await recordatorios();
       await seguimientos();
+      await avisosSinRespuesta().catch((e) => console.error('Avisos sin respuesta:', e.message));
     } catch (e) {
       console.error('Programador:', e);
     } finally {

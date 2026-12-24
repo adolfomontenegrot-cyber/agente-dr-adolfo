@@ -93,12 +93,10 @@ export const negocio = {
 
   // ------------------------------------------------ Seguimiento de leads mudos
   // Si un lead deja de responder SIN haber agendado. Nunca insiste sobre un "no".
-  // Si contó qué le pasa: hasta 4 toques (1 h, 24 h, 3 días y 7 días). Si nunca contestó: solo los 2 primeros.
+  // Dos toques: a las 24 h y a los 3 días. Fuera de las 24 h de la última respuesta van por la plantilla "seguimiento".
   seguimientos: [
-    { trasHoras: 1, texto: '¿Pudiste ver los horarios? Si te acomoda otro día, dime y te busco algo.' },
-    { trasHoras: 24, texto: 'Hola, ¿cómo estás? Te escribo por tu consulta con el Dr. Adolfo. ¿Te ayudo a dejar tu hora?' },
-    { trasHoras: 72, texto: 'Si quieres venir esta semana a la primera consulta, te busco una hora 🦷' },
-    { trasHoras: 168, texto: 'Cualquier cosa, acá estoy.' },
+    { trasHoras: 24, texto: 'Hola, ¿cómo estás? Te escribo por tu primera consulta con el Dr. Adolfo. ¿Te acomoda alguno de los días que te pasé o te busco otro?' },
+    { trasHoras: 72, texto: 'Te escribo por última vez para no insistirte 🙂 Si quieres venir a tu primera consulta, dime y te busco una hora.' },
   ],
   seguimientosSinRespuesta: 2, // si nunca contó qué le pasa, solo estos primeros toques
   horaPreferidaSeguimiento: { desde: 9, hasta: 21 }, // no inicia mensajes de noche

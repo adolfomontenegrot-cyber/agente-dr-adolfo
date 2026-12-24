@@ -15,6 +15,8 @@ const { comandoAdmin } = await import('../src/admin.js');
 const control = await import('../src/control.js');
 const { crearApp } = await import('../src/index.js');
 const db = await import('../src/db.js');
+const { avisosSinRespuesta } = await import('../src/programador.js');
+const { DateTime } = await import('luxon');
 
 const ADMIN = '56987423993';
 const AMIGO = '56911112222';
@@ -92,4 +94,19 @@ test('prueba off: Mariana habla con todos', async () => {
   await comandoAdmin(ADMIN, 'prueba off');
   assert.match(ultimaRespuestaAdmin(), /Modo prueba: apagado/);
   assert.equal(control.puedeHablarCon(LEAD), true);
+});
+
+test('si un paciente lleva 30 min sin respuesta, avisa al Dr. Adolfo una sola vez', async () => {
+  const TEL = '56977778888';
+  const d = db.getDb();
+  d.prepare("INSERT INTO mensajes (telefono, rol, texto, creado) VALUES (?, 'assistant', 'Tengo estas horas…', datetime('now','-50 minutes'))").run(TEL);
+  d.prepare("INSERT INTO mensajes (telefono, rol, texto, creado) VALUES (?, 'user', '¿y tienen estacionamiento?', datetime('now','-40 minutes'))").run(TEL);
+  d.prepare("INSERT INTO mensajes (telefono, rol, texto, creado) VALUES ('56900001111', 'user', 'recién escribo', datetime('now','-5 minutes'))").run();
+  const mediodia = DateTime.now().setZone('America/Santiago').set({ hour: 12 });
+  const antes = avisos.length;
+  await avisosSinRespuesta(mediodia);
+  await avisosSinRespuesta(mediodia);
+  const nuevos = avisos.slice(antes);
+  assert.equal(nuevos.length, 1);
+  assert.match(nuevos[0], /56977778888 lleva más de 30 min sin respuesta[\s\S]*estacionamiento/);
 });

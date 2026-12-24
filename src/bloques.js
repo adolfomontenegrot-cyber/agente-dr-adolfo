@@ -1,5 +1,7 @@
 // El Dr. Adolfo va a la consulta "en bloque": prefiere horas pegadas a pacientes ya agendados
 // y atender seguido, en vez de ir dos veces el mismo día. Aquí se ordenan las horas con ese criterio.
+import { DateTime } from 'luxon';
+import { negocio } from './negocio.js';
 import { config } from './config.js';
 import * as web from './web.js';
 
@@ -93,7 +95,9 @@ export function bloqueParaVarios(dias, reservas, duracion, n) {
 
 /** Trae horas libres y la agenda de la web para los próximos días. */
 export async function datosDeAgenda(tratamientoId, { desde = '', dias = 7 } = {}) {
-  const libres = await web.horas(tratamientoId, { profesionalId: config.profesionalId, desde, dias });
+  // Nunca horas para el mismo día: se parte desde mañana
+  const hoy = DateTime.now().setZone(negocio.zonaHoraria).toISODate();
+  const libres = (await web.horas(tratamientoId, { profesionalId: config.profesionalId, desde, dias })).filter((d) => d.fecha > hoy);
   if (!libres.length) return { libres, reservas: [] };
   const reservas = await web.agenda(libres[0].fecha, libres[libres.length - 1].fecha);
   return { libres, reservas };

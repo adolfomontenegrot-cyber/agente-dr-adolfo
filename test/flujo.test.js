@@ -149,13 +149,17 @@ test('hora sin pago se libera sola', async () => {
   assert.equal(db.getCita(cita.id).estado, 'liberada');
 });
 
-test('seguimiento a lead que dejó de responder (máx. 3)', async () => {
+test('seguimiento a lead que dejó de responder: a las 24 h y a los 3 días', async () => {
   const tel = '56955556666';
   const mediodia = DateTime.now().setZone('America/Santiago').set({ hour: 12, minute: 0 });
   const hace4h = mediodia.minus({ hours: 4 });
+  const hace25h = mediodia.minus({ hours: 25 });
   db.addMensaje(tel, 'user', 'cuánto sale la limpieza');
   db.addMensaje(tel, 'assistant', '$35.000. ¿Te busco hora?');
   db.updateContacto(tel, { estado: 'conversando', ultimo_entrante: hace4h.toUTC().toISO(), ultimo_saliente: hace4h.plus({ minutes: 1 }).toUTC().toISO() });
+  await seguimientos(mediodia);
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 0, 'a las 4 h todavía no');
+  db.updateContacto(tel, { ultimo_entrante: hace25h.toUTC().toISO(), ultimo_saliente: hace25h.plus({ minutes: 1 }).toUTC().toISO() });
   await seguimientos(mediodia);
   assert.equal(db.getContacto(tel).seguimientos_enviados, 1);
   await seguimientos(mediodia);
