@@ -32,6 +32,7 @@ export const negocio = {
   minutosEntreCitas: 0,      // colchón entre una cita y otra
   diasMinimoAnticipacion: 1, // 1 = nunca horas para hoy, mínimo mañana
   diasHorizonte: 14,         // hasta cuántos días adelante ofrece horas
+  horasAvisoMismoDia: 2,    // horas para hoy, solo con 2 h de aviso
   maxDiasAOfrecer: 3,        // en cada respuesta ofrece hasta 3 días…
   maxHorasPorDia: 3,         // …con hasta 3 horas por día (un día por línea)
 

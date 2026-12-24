@@ -110,3 +110,14 @@ test('si un paciente lleva 30 min sin respuesta, avisa al Dr. Adolfo una sola ve
   assert.equal(nuevos.length, 1);
   assert.match(nuevos[0], /56977778888 lleva más de 30 min sin respuesta[\s\S]*estacionamiento/);
 });
+
+test('horas para el mismo día solo con 2 h de aviso', async () => {
+  const { conAviso } = await import('../src/bloques.js');
+  const ahora = DateTime.fromISO('2027-01-06T13:10', { zone: 'America/Santiago' });
+  const r = conAviso([
+    { fecha: '2027-01-05', horas: ['10:00'] },
+    { fecha: '2027-01-06', horas: ['14:00', '15:00', '15:10', '18:00'] },
+    { fecha: '2027-01-07', horas: ['09:00'] },
+  ], ahora);
+  assert.deepEqual(r, [{ fecha: '2027-01-06', horas: ['15:10', '18:00'] }, { fecha: '2027-01-07', horas: ['09:00'] }]);
+});

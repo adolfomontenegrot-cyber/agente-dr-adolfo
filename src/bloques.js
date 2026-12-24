@@ -94,10 +94,18 @@ export function bloqueParaVarios(dias, reservas, duracion, n) {
 }
 
 /** Trae horas libres y la agenda de la web para los próximos días. */
+// Para el mismo día solo sirven horas con al menos 2 h de aviso (para que el paciente alcance a llegar)
+export function conAviso(dias, ahora = DateTime.now().setZone(negocio.zonaHoraria), horasAviso = negocio.horasAvisoMismoDia ?? 2) {
+  const hoy = ahora.toISODate();
+  const limite = ahora.plus({ hours: horasAviso }).toFormat('HH:mm');
+  return dias
+    .filter((d) => d.fecha >= hoy)
+    .map((d) => (d.fecha === hoy ? { ...d, horas: d.horas.filter((h) => h >= limite) } : d))
+    .filter((d) => d.horas.length);
+}
+
 export async function datosDeAgenda(tratamientoId, { desde = '', dias = 7 } = {}) {
-  // Nunca horas para el mismo día: se parte desde mañana
-  const hoy = DateTime.now().setZone(negocio.zonaHoraria).toISODate();
-  const libres = (await web.horas(tratamientoId, { profesionalId: config.profesionalId, desde, dias })).filter((d) => d.fecha > hoy);
+  const libres = conAviso(await web.horas(tratamientoId, { profesionalId: config.profesionalId, desde, dias }));
   if (!libres.length) return { libres, reservas: [] };
   const reservas = await web.agenda(libres[0].fecha, libres[libres.length - 1].fecha);
   return { libres, reservas };
