@@ -1,6 +1,7 @@
 // Tareas automáticas cada 5 minutos: recordatorios 24 h antes, horas sin pago y seguimiento de leads.
 import { DateTime } from 'luxon';
 import { config } from './config.js';
+import { esInstagram, renovarToken } from './instagram.js';
 import { negocio } from './negocio.js';
 import { getDb, getContacto, updateCita, updateContacto, citasActivas, citasActivasDe, listContactos, getPaciente, ordenesAbiertasDe } from './db.js';
 import { borrarEvento, etiquetaFechaHora } from './calendar.js';
@@ -111,11 +112,17 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
     const paso = negocio.seguimientos[c.seguimientos_enviados];
     if (!paso) continue;
     const horas = ahora.diff(DateTime.fromISO(c.ultimo_entrante), 'hours').hours;
-    if (horas < paso.trasHoras) continue;
+    // Instagram solo deja escribir dentro de 24 h: sin su WhatsApp, el primer seguimiento va a las 20 h
+    const igSinWa = esInstagram(c.telefono) && !c.wa;
+    if (horas < (igSinWa ? Math.min(paso.trasHoras, 20) : paso.trasHoras)) continue;
+    if (igSinWa && horas >= 24) {
+      updateContacto(c.telefono, { seguimientos_enviados: tope, estado: 'perdido' });
+      continue;
+    }
 
     const ultimo = c.seguimientos_enviados === tope - 1;
     try {
-      if (ventanaAbierta(c.ultimo_entrante)) {
+      if (igSinWa || ventanaAbierta(c.ultimo_entrante)) {
         await enviar(c.telefono, paso.texto);
       } else if (config.tplSeguimiento) {
         await enviarPlantillaRegistrada(c.telefono, config.tplSeguimiento, [primerNombre(c) || 'hola'], `[Seguimiento por plantilla] ${paso.texto}`);
@@ -299,6 +306,7 @@ export function iniciarProgramador() {
       await recordatorios();
       await seguimientos();
       await avisosSinRespuesta().catch((e) => console.error('Avisos sin respuesta:', e.message));
+      await renovarToken().catch((e) => console.error('Instagram:', e.message));
     } catch (e) {
       console.error('Programador:', e);
     } finally {

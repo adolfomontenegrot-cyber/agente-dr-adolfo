@@ -7,6 +7,7 @@ import { getAjuste, setAjuste } from './db.js';
 import { soloDigitos } from './util.js';
 
 export function normalizarTel(arg) {
+  if (/ig:/i.test(String(arg))) return 'ig:' + soloDigitos(arg);
   let t = soloDigitos(arg);
   if (t.length === 9 && t.startsWith('9')) t = '56' + t; // permite escribir 912345678
   return t;
@@ -40,7 +41,7 @@ export function quitarPrueba(tel) {
 
 /** null si Mariana puede escribirle a ese número; si no, el motivo ('pausa general' | 'modo prueba'). */
 export function motivoBloqueo(telefono) {
-  const tel = soloDigitos(telefono);
+  const tel = String(telefono).startsWith('ig:') ? String(telefono) : soloDigitos(telefono);
   if (config.adminPhones.includes(tel)) return null; // al Dr. Adolfo siempre
   if (pausaGeneral()) return 'pausa general';
   if (modoPrueba() && !numerosPrueba().includes(tel)) return 'modo prueba';
@@ -53,7 +54,7 @@ export function resumenControl() {
   lineas.push(pausaGeneral() ? '⏸️ Pausa general: ACTIVADA (Mariana no le escribe a nadie)' : '▶️ Pausa general: desactivada');
   if (modoPrueba()) {
     const n = numerosPrueba();
-    lineas.push(`🧪 Modo prueba: ENCENDIDO. Solo habla con: ${n.length ? n.map((t) => '+' + t).join(', ') : '(nadie todavía)'}`);
+    lineas.push(`🧪 Modo prueba: ENCENDIDO. Solo habla con: ${n.length ? n.map((t) => (t.startsWith('ig:') ? t : '+' + t)).join(', ') : '(nadie todavía)'}`);
   } else {
     lineas.push('🧪 Modo prueba: apagado (habla con todos)');
   }

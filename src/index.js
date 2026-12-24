@@ -2,7 +2,7 @@
 import express from 'express';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
-import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste } from './db.js';
+import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste, clavesVinculadas } from './db.js';
 import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia } from './whatsapp.js';
 import { procesarTurnoSeguro } from './agente.js';
 import { comandoAdmin } from './admin.js';
@@ -15,6 +15,7 @@ import { confirmarAsistencia as confirmarAsistenciaWeb } from './web.js';
 import { citaDeOrdenConfirmada } from './ordenes.js';
 import { rutasApi } from './api.js';
 import { transcribir, puedeTranscribir } from './transcribir.js';
+import * as ig from './instagram.js';
 
 const ESPERA_MS = Number(process.env.ESPERA_MS || 5000); // junta mensajes seguidos antes de responder
 const PAUSA_TRAS_HUMANO_H = Number(process.env.PAUSA_TRAS_HUMANO_H || 12);
@@ -64,9 +65,9 @@ function botActivo(c) {
 
 async function textoDeNotaDeVoz(ev) {
   const sinAudio = '[El paciente mandó una nota de voz, que no puedes escuchar]';
-  if (!puedeTranscribir() || !ev.media?.id) return sinAudio;
+  if (!puedeTranscribir() || !(ev.media?.id || ev.media?.url)) return sinAudio;
   try {
-    const audio = await descargarMedia(ev.media.id);
+    const audio = ev.media.url ? await ig.descargarUrl(ev.media.url) : await descargarMedia(ev.media.id);
     const t = audio && (await transcribir({ base64: audio.base64, mime: ev.media.mime || audio.mime }));
     return t ? `[Nota de voz, transcrita] ${t}` : sinAudio;
   } catch (e) {
@@ -76,6 +77,8 @@ async function textoDeNotaDeVoz(ev) {
 }
 
 async function avisarBloqueado(tel, motivo, texto) {
+  // En modo prueba los DMs de Instagram los sigue atendiendo Zolutium: no se avisa cada uno
+  if (motivo === 'modo prueba' && ig.esInstagram(tel)) return;
   const clave = `aviso_bloqueo:${tel}`;
   const ultimo = getAjuste(clave);
   if (ultimo && Date.now() - new Date(ultimo).getTime() < 6 * 3600 * 1000) return;
@@ -93,8 +96,13 @@ async function avisarBloqueado(tel, motivo, texto) {
 async function manejarEvento(ev) {
   if (yaProcesado(ev.waId)) return;
 
-  // Adolfo respondió desde la app de WhatsApp Business → el bot se calla un rato en ese chat
+  // Adolfo respondió desde la app de WhatsApp Business (o de Instagram) → el bot se calla un rato en ese chat
   if (ev.tipo === 'eco') {
+    if (ev.canal === 'instagram') {
+      // Instagram también avisa de los mensajes que mandó Mariana: esos no cuentan como el Dr. respondiendo
+      await new Promise((r) => setTimeout(r, Number(process.env.ESPERA_ECO_IG_MS ?? 2500)));
+      if (ig.esPropio(ev.waId, ev.texto)) return;
+    }
     if (ev.texto) addMensaje(ev.telefono, 'assistant', `[Respondió el Dr. Adolfo personalmente] ${ev.texto}`);
     updateContacto(ev.telefono, {
       pausado_hasta: DateTime.now().plus({ hours: PAUSA_TRAS_HUMANO_H }).toISO(),
@@ -114,6 +122,7 @@ async function manejarEvento(ev) {
 
   const contacto = getContacto(tel);
   const cambios = { ultimo_entrante: new Date().toISOString(), seguimientos_enviados: 0 };
+  if (ev.canal === 'instagram' && !contacto.nombre_whatsapp) ev.nombre = await ig.perfil(tel);
   if (ev.nombre && ev.nombre !== contacto.nombre_whatsapp) cambios.nombre_whatsapp = ev.nombre;
   if (ev.referral && !contacto.origen) {
     const { headline, body, source_url, source_type, source_id } = ev.referral;
@@ -140,12 +149,12 @@ async function manejarEvento(ev) {
 
   if (!botActivo(getContacto(tel))) return; // pausado: Adolfo responde a mano
 
-  marcarLeido(ev.waId);
+  if (ev.canal !== 'instagram') marcarLeido(ev.waId);
 
   // Botón "Confirmo" del recordatorio: respuesta inmediata, sin gastar en Claude
   if (ev.botonId?.startsWith('conf_')) {
     const cita = getCita(Number(ev.botonId.slice(5)));
-    if (cita && cita.telefono === tel && cita.estado === 'confirmada') {
+    if (cita && clavesVinculadas(tel).includes(cita.telefono) && cita.estado === 'confirmada') {
       const n = updateCita(cita.id, { estado: 'asistencia_confirmada' });
       if (n.web_id) await confirmarAsistenciaWeb(n.web_id).catch((e) => console.error('Asistencia web', e.message));
       else await actualizarEvento(n.event_id, { colorId: COLORES.asistencia_confirmada });
@@ -157,9 +166,19 @@ async function manejarEvento(ev) {
 
   let adjunto = null;
   if (ev.media && (ev.media.mime?.startsWith('image/') || ev.media.mime === 'application/pdf')) {
-    adjunto = descargarMedia(ev.media.id).then((m) => m && { ...m, mime: ev.media.mime, nombre: ev.media.nombre });
+    adjunto = ev.media.url
+      ? ig.descargarUrl(ev.media.url).then((m) => m && { ...m, nombre: ev.media.nombre })
+      : descargarMedia(ev.media.id).then((m) => m && { ...m, mime: ev.media.mime, nombre: ev.media.nombre });
   }
   encolar(tel, adjunto);
+}
+
+function recibirInstagram(req, res) {
+  if (!ig.webhookAutenticoIG(req)) return res.sendStatus(401);
+  res.sendStatus(200);
+  for (const ev of ig.parsearWebhookIG(req.body)) {
+    manejarEvento(ev).catch((e) => console.error('Error con evento de Instagram', ev.waId, e));
+  }
 }
 
 // ------------------------------------------------------------------ Server
@@ -179,12 +198,22 @@ export function crearApp() {
   });
 
   app.post('/webhook', (req, res) => {
+    if (req.body?.object === 'instagram') return recibirInstagram(req, res);
     if (!webhookAutentico(req)) return res.sendStatus(401);
     res.sendStatus(200); // Meta exige responder rápido; el trabajo sigue en segundo plano
     for (const ev of parsearWebhook(req.body)) {
       manejarEvento(ev).catch((e) => console.error('Error con evento', ev.waId, e));
     }
   });
+
+  // Instagram (DMs): Meta llama directo a esta dirección
+  app.get('/webhook/instagram', (req, res) => {
+    if (req.query['hub.mode'] === 'subscribe' && req.query['hub.verify_token'] === ig.igVerifyToken()) {
+      return res.status(200).type('text/plain').send(String(req.query['hub.challenge']));
+    }
+    res.sendStatus(403);
+  });
+  app.post('/webhook/instagram', recibirInstagram);
 
   return app;
 }

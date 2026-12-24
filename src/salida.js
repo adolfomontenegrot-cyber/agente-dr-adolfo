@@ -2,28 +2,44 @@
 import { config } from './config.js';
 import { addMensaje, getContacto, updateContacto } from './db.js';
 import { enviarTexto, enviarBotones, enviarPlantilla, ventanaAbierta } from './whatsapp.js';
+import * as ig from './instagram.js';
 
 export async function enviar(telefono, texto) {
-  await enviarTexto(telefono, texto);
+  if (ig.esInstagram(telefono)) await ig.enviarTexto(telefono, texto);
+  else await enviarTexto(telefono, texto);
   addMensaje(telefono, 'assistant', texto);
   updateContacto(telefono, { ultimo_saliente: new Date().toISOString() });
 }
 
 export async function enviarConBotones(telefono, texto, botones) {
-  await enviarBotones(telefono, texto, botones);
+  if (ig.esInstagram(telefono)) await ig.enviarBotones(telefono, texto, botones);
+  else await enviarBotones(telefono, texto, botones);
   addMensaje(telefono, 'assistant', `${texto}\n[botones: ${botones.map((b) => b.titulo).join(' / ')}]`);
   updateContacto(telefono, { ultimo_saliente: new Date().toISOString() });
 }
 
+// Instagram no tiene plantillas: si la persona llegó por Instagram, la plantilla va a su WhatsApp
 export async function enviarPlantillaRegistrada(telefono, nombre, params, textoParaHistorial) {
-  await enviarPlantilla(telefono, nombre, params);
+  if (ig.esInstagram(telefono)) {
+    const wa = getContacto(telefono).wa;
+    if (!wa) throw new Error('template: escribió por Instagram, pasaron 24 h y no dejó su WhatsApp');
+    await enviarPlantilla(wa, nombre, params);
+    addMensaje(wa, 'assistant', textoParaHistorial);
+    updateContacto(wa, { ultimo_saliente: new Date().toISOString() });
+  } else {
+    await enviarPlantilla(telefono, nombre, params);
+  }
   addMensaje(telefono, 'assistant', textoParaHistorial);
   updateContacto(telefono, { ultimo_saliente: new Date().toISOString() });
 }
 
 // Aviso a Adolfo (y a quien esté en ADMIN_PHONES).
 // Si escribió al bot en las últimas 24 h va como texto; si no, por plantilla (si está configurada).
+// "+ig:123" no es un teléfono: en los avisos al Dr. se muestra como chat de Instagram
+export const legibleParaAdmin = (t) => String(t).replace(/\+ig:(\d+)/g, '📸 Instagram ig:$1');
+
 export async function avisarAdmin(texto) {
+  texto = legibleParaAdmin(texto);
   console.log('[AVISO ADMIN]', texto);
   for (const tel of config.adminPhones) {
     try {

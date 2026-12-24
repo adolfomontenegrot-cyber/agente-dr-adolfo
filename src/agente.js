@@ -1,7 +1,8 @@
 // El cerebro: arma la conversación, llama a Claude, ejecuta herramientas y envía la respuesta.
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
-import { getContacto, updateContacto, getHistorial, citasActivasDe, getPaciente, ordenesAbiertasDe } from './db.js';
+import { getContacto, updateContacto, getHistorial, citasActivasDe, citasActivasVinculadas, getPaciente, ordenesAbiertasDe } from './db.js';
+import { esInstagram } from './instagram.js';
 import { nombreCompleto, sincronizarPacientes } from './pacientes.js';
 import { promptFijo, promptAdolfo, textoCatalogo, contextoPaciente } from './prompt.js';
 import * as local from './herramientas.js';
@@ -66,10 +67,12 @@ export async function procesarTurno({ telefono, adjuntos = [] }) {
   // El system queda fijo durante todo el turno: si cambia entre vueltas, Claude rechaza
   // sus propios bloques de "thinking" ("bound to a different conversation").
   // Si es paciente del Dr. Adolfo, sus datos ya están: no se los vuelve a pedir
-  if (config.modoWeb && !getPaciente(telefono)) {
+  // Por Instagram se reconoce al paciente recién cuando deja su WhatsApp
+  const telPaciente = esInstagram(telefono) ? getContacto(telefono).wa : telefono;
+  if (config.modoWeb && telPaciente && !getPaciente(telPaciente)) {
     await sincronizarPacientes({ siPasaron: 2 * 60_000 }).catch((e) => console.error('Sincronizar pacientes:', e.message));
   }
-  const paciente = getPaciente(telefono);
+  const paciente = telPaciente ? getPaciente(telPaciente) : null;
   if (paciente) {
     const c = getContacto(telefono);
     updateContacto(telefono, {
@@ -82,7 +85,7 @@ export async function procesarTurno({ telefono, adjuntos = [] }) {
   const contexto = () =>
     contextoPaciente({
       contacto: getContacto(telefono),
-      citas: citasActivasDe(telefono),
+      citas: citasActivasVinculadas(telefono),
       paciente,
       ordenes: ordenesAbiertasDe(telefono),
     });

@@ -2,9 +2,11 @@
 import { DateTime } from 'luxon';
 import { config } from './config.js';
 import { negocio } from './negocio.js';
-import { getContacto, updateContacto, crearCita, getCita, updateCita, citasActivasDe, getCitaPorWebId, ordenDeCita as getCitaOrden } from './db.js';
+import { getContacto, updateContacto, crearCita, getCita, updateCita, citasActivasDe, getCitaPorWebId, ordenDeCita as getCitaOrden, clavesVinculadas, citasActivasVinculadas } from './db.js';
 import { etiquetaDia, etiquetaFechaHora } from './calendar.js';
-import { enviar, avisarAdmin } from './salida.js';
+import { enviar, avisarAdmin, enviarPlantillaRegistrada } from './salida.js';
+import { esInstagram } from './instagram.js';
+import { soloDigitos } from './util.js';
 import { normalizarRut, plata, correoValido, normalizarFechaNacimiento } from './util.js';
 import * as web from './web.js';
 import { definiciones as defsBase, ejecutar as ejecutarBase } from './herramientas.js';
@@ -55,6 +57,7 @@ export const definiciones = [
         rut: { type: 'string' },
         fecha_nacimiento: { type: 'string', description: 'Como la escribió el paciente, ej. 15/03/1990' },
         correo: { type: 'string' },
+        telefono: { type: 'string', description: 'Solo si conversas por Instagram: su número de WhatsApp, como lo escribió (ej. 9 1234 5678)' },
       },
     },
   },
@@ -119,6 +122,8 @@ export const definiciones = [
 // Para guardar la hora la web pide nombre y correo. El RUT se pide después del pago.
 function datosFaltantes(c, tratamientoId) {
   const f = [];
+  // Por Instagram no hay teléfono: se pide su WhatsApp para la confirmación y el recordatorio
+  if (esInstagram(c.telefono) && !c.wa) f.push('número de WhatsApp (para mandarle la confirmación y el recordatorio)');
   if (!c.nombre_completo) f.push('nombre completo');
   const sinCorreoOk = tratamientoId === config.tratamientoSesion && config.correoRespaldo;
   if (!c.correo && !sinCorreoOk) f.push('correo');
@@ -127,7 +132,7 @@ function datosFaltantes(c, tratamientoId) {
 
 function citaDelPaciente(telefono, id) {
   const cita = getCita(id);
-  if (!cita || cita.telefono !== telefono || !cita.web_id) throw new Error(`No existe la cita #${id} para este paciente.`);
+  if (!cita || !clavesVinculadas(telefono).includes(cita.telefono) || !cita.web_id) throw new Error(`No existe la cita #${id} para este paciente.`);
   return cita;
 }
 
@@ -143,7 +148,14 @@ export async function enviarConfirmacionWeb(cita) {
     `📍 ${negocio.direccion}`,
     contacto.rut ? 'Un día antes te escribo para confirmar.' : 'Para completar tu ficha, ¿cuál es tu RUT?',
   ];
-  await enviar(cita.telefono, lineas.join('\n'));
+  try {
+    await enviar(cita.telefono, lineas.join('\n'));
+  } catch (e) {
+    // Agendó por Instagram y ya pasaron 24 h: la confirmación le llega a su WhatsApp por plantilla
+    if (!esInstagram(cita.telefono) || !contacto.wa || !config.tplConfirmacion) throw e;
+    const tipo = (negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'hora').toLowerCase();
+    await enviarPlantillaRegistrada(cita.telefono, config.tplConfirmacion, [nombre || 'hola', tipo, etiquetaFechaHora(cita.inicio)], lineas.join('\n'));
+  }
   updateCita(cita.id, { confirmacion_enviada: 1 });
 }
 
@@ -171,7 +183,7 @@ async function crearEnWeb(turno, eleccion) {
       date: eleccion.fecha,
       start: eleccion.hora,
       name: contacto.nombre_completo,
-      phone: telefonoLegible(turno.telefono),
+      phone: telefonoLegible(esInstagram(turno.telefono) ? contacto.wa : turno.telefono),
       email: contacto.correo || config.correoRespaldo,
       rut: contacto.rut,
       note: nota,
@@ -238,7 +250,7 @@ export async function ejecutar(nombre, input, turno) {
       return {
         tratamiento: t.nombre,
         dias: salida,
-        instruccion: 'Los días vienen ordenados por conveniencia para el Dr. Adolfo. Ofrece DOS opciones en días distintos: la primera hora del primer día y la primera hora del segundo día. Si solo hay un día, ofrece sus dos horas. No agregues otras.',
+        instruccion: 'Los días vienen ordenados por conveniencia para el Dr. Adolfo. Ofrece TRES días, uno por línea, con la primera hora de cada uno de los tres primeros días. Si hay menos días, ofrece los que haya (con sus dos horas). No agregues otras.',
       };
     }
 
@@ -248,7 +260,7 @@ export async function ejecutar(nombre, input, turno) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(input.fecha || '') || !/^\d{2}:\d{2}$/.test(input.hora || '')) {
         return { error: 'Fecha (AAAA-MM-DD) u hora (HH:MM) inválida.' };
       }
-      const activa = citasActivasDe(tel).find((c) => c.web_id);
+      const activa = citasActivasVinculadas(tel).find((c) => c.web_id);
       if (activa) {
         return { error: `Ya tiene una cita activa (#${activa.id}, ${etiquetaFechaHora(activa.inicio)}, ${activa.estado}). Si quiere cambiarla usa reagendar_hora.` };
       }
@@ -286,7 +298,24 @@ export async function ejecutar(nombre, input, turno) {
         if (!correoValido(input.correo)) problemas.push(`el correo "${input.correo}" no parece válido`);
         else cambios.correo = input.correo.trim().toLowerCase();
       }
+      if (input.telefono && esInstagram(tel)) {
+        let t = soloDigitos(input.telefono);
+        if (t.length === 9 && t.startsWith('9')) t = '56' + t;
+        if (!/^569\d{8}$/.test(t)) problemas.push(`el número "${input.telefono}" no parece un celular chileno (9 dígitos, empieza con 9)`);
+        else cambios.wa = t;
+      }
       updateContacto(tel, cambios);
+      if (cambios.wa) {
+        // Deja vinculado su WhatsApp con este chat de Instagram, con los datos que ya dio
+        const c = getContacto(tel);
+        updateContacto(cambios.wa, {
+          ig: tel,
+          nombre_whatsapp: getContacto(cambios.wa).nombre_whatsapp || c.nombre_whatsapp || undefined,
+          nombre_completo: c.nombre_completo || undefined,
+          correo: c.correo || undefined,
+          rut: c.rut || undefined,
+        });
+      }
       const contacto = getContacto(tel);
       const eleccionPrevia = contacto.hora_elegida ? JSON.parse(contacto.hora_elegida) : null;
       const faltan = datosFaltantes(contacto, eleccionPrevia?.tratamiento_id);

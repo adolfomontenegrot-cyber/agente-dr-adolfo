@@ -74,6 +74,8 @@ export function getDb() {
   agregar('citas', 'pay_url', 'TEXT');
   agregar('citas', 'profesional', 'TEXT');
   agregar('contactos', 'hora_elegida', 'TEXT');
+  agregar('contactos', 'wa', 'TEXT'); // contacto de Instagram: su número de WhatsApp
+  agregar('contactos', 'ig', 'TEXT'); // contacto de WhatsApp: su clave de Instagram (ig:…), si llegó por ahí
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_citas_web ON citas(web_id) WHERE web_id IS NOT NULL');
   db.exec(`
     -- Pacientes del Dr. Adolfo (se cargan desde el CSV exportado de Dentalink)
@@ -215,7 +217,7 @@ export function getContacto(telefono) {
 const CAMPOS_CONTACTO = new Set([
   'nombre_whatsapp', 'nombre_completo', 'rut', 'fecha_nacimiento', 'correo', 'origen', 'motivo',
   'sintomas', 'calificacion', 'notas', 'estado', 'bot_activo', 'pausado_hasta', 'ultimo_entrante',
-  'ultimo_saliente', 'seguimientos_enviados', 'ultimos_horarios', 'hora_elegida',
+  'ultimo_saliente', 'seguimientos_enviados', 'ultimos_horarios', 'hora_elegida', 'wa', 'ig',
 ]);
 
 export function updateContacto(telefono, campos) {
@@ -283,6 +285,19 @@ export function citasActivasDe(telefono) {
        ORDER BY inicio`
     )
     .all(telefono);
+}
+
+/** La misma persona por Instagram y por WhatsApp: sus claves vinculadas (incluye la propia). */
+export function clavesVinculadas(telefono) {
+  const c = getContacto(telefono);
+  return [...new Set([telefono, c.wa, c.ig].filter(Boolean))];
+}
+
+/** Citas activas de la persona, sin importar si agendó por Instagram o por WhatsApp. */
+export function citasActivasVinculadas(telefono) {
+  return clavesVinculadas(telefono)
+    .flatMap((t) => citasActivasDe(t))
+    .sort((a, b) => a.inicio.localeCompare(b.inicio));
 }
 
 export function citasActivas() {

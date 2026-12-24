@@ -112,8 +112,14 @@ export function contextoPaciente({ contacto, citas, paciente = null, ordenes = [
   const lineas = [
     `# Contexto actual`,
     `Ahora: ${a.toFormat("cccc d 'de' LLLL yyyy, HH:mm")} (hora de Chile).`,
-    `Teléfono del paciente: +${contacto.telefono}`,
-    `Nombre en WhatsApp: ${contacto.nombre_whatsapp || '-'}`,
+    ...(String(contacto.telefono).startsWith('ig:')
+      ? [
+          `Canal: INSTAGRAM (mensaje directo). Nombre en Instagram: ${contacto.nombre_whatsapp || '-'}`,
+          contacto.wa
+            ? `Su WhatsApp: +${contacto.wa} (ahí le llegan la confirmación y el recordatorio).`
+            : 'Su WhatsApp: falta. Antes de reservar pídele su número de WhatsApp, junto con el nombre y el correo, explicando que por ahí le llegan la confirmación y el recordatorio de su hora. Guárdalo con guardar_datos_paciente (campo telefono).',
+        ]
+      : [`Teléfono del paciente: +${contacto.telefono}`, `Nombre en WhatsApp: ${contacto.nombre_whatsapp || '-'}`]),
     `Datos guardados: nombre=${contacto.nombre_completo || 'falta'}, RUT=${contacto.rut || 'falta'}, nacimiento=${contacto.fecha_nacimiento || 'falta'}, correo=${contacto.correo || 'falta'}`,
     `Motivo: ${contacto.motivo || '-'} | Clínico: ${contacto.sintomas || '-'} | Calificación: ${contacto.calificacion || '-'}`,
     `Notas: ${contacto.notas || '-'}`,

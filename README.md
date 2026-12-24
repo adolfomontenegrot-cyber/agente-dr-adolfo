@@ -156,6 +156,29 @@ Con coexistencia, cuando respondas tú desde la app, el bot se calla 12 h en ese
 
 Si no creas `aviso_interno`, te llegan igual los avisos siempre que le hayas escrito algo al bot desde tu número en las últimas 24 h. Basta con mandarle "agenda" cada mañana.
 
+## 4C. Instagram (mensajes directos)
+
+Mariana también contesta los DMs de Instagram (ahí llegan los anuncios). Conversa igual que por WhatsApp,
+pero **para reservar le pide su WhatsApp**: Instagram solo deja responder dentro de 24 h y no tiene
+plantillas, así que la confirmación fuera de esa ventana y el recordatorio le llegan por WhatsApp.
+Los dos chats quedan vinculados: si después escribe por WhatsApp, Mariana ve su cita.
+
+1. En developers.facebook.com crea una app (tipo Empresa) y agrega el caso de uso
+   **"Administrar mensajes y contenido en Instagram"** (API con inicio de sesión de Instagram).
+2. En *Configuración de la API con inicio de sesión de Instagram*: agrega la cuenta @dradolfomontenegro
+   y presiona **Generar token** → cópialo en Railway como `INSTAGRAM_TOKEN`.
+3. En la misma página, *Configurar webhooks*:
+   - URL: `https://agente-dr-adolfo-production.up.railway.app/webhook/instagram`
+   - Token de verificación: el mismo `WHATSAPP_VERIFY_TOKEN` (o `INSTAGRAM_VERIFY_TOKEN`)
+   - Suscríbete al campo **messages**.
+4. Copia la *Clave secreta de la app de Instagram* en Railway como `INSTAGRAM_APP_SECRET`.
+5. En la app de Instagram: Configuración → Mensajes → Herramientas conectadas → permitir acceso a los mensajes.
+6. Mientras pruebas, Mariana solo le responde a quien autorices: `prueba ig:<id>` (el id sale en los avisos).
+   En modo prueba los DMs no autorizados no generan aviso: los sigue atendiendo Zolutium.
+7. El día del cambio: apaga el agente de Zolutium en Instagram y escribe `prueba off`.
+
+Si respondes tú desde Instagram, Mariana se calla en ese chat 12 h, igual que en WhatsApp.
+
 ## 5. Railway
 
 1. Sube esta carpeta a un repositorio de GitHub y créalo como servicio nuevo en Railway (*New → GitHub Repo*). También puedes usar `railway up` desde la terminal.

@@ -4,6 +4,7 @@ import { negocio } from './negocio.js';
 import { getContacto, updateContacto, citasActivas, citasActivasDe, updateCita } from './db.js';
 import { etiquetaFechaHora, actualizarEvento, COLORES } from './calendar.js';
 import { enviarTexto } from './whatsapp.js';
+import { legibleParaAdmin } from './salida.js';
 import { soloDigitos, plata } from './util.js';
 import { procesarAdmin } from './admin-agente.js';
 import { setPausaGeneral, setModoPrueba, autorizarPrueba, quitarPrueba, resumenControl } from './control.js';
@@ -28,6 +29,7 @@ nopago 56912345678 → la hora vuelve a "pendiente de pago" y el bot se pausa pa
 ficha 56912345678 → datos y notas del paciente`;
 
 function telDe(arg) {
+  if (/ig:/i.test(String(arg))) return 'ig:' + soloDigitos(arg); // persona de Instagram
   let t = soloDigitos(arg);
   if (t.length === 9 && t.startsWith('9')) t = '56' + t; // permite escribir 912345678
   return t;
@@ -41,7 +43,7 @@ export const esComandoRapido = (texto) => {
     /^(agenda|hoy|ayuda|comandos|estado|prueba)$/i.test(t) ||
     /^(pausa|activa)\s+todo$/i.test(t) ||
     /^prueba\s+(on|off)$/i.test(t) ||
-    /^(pausa|activa|pagado|nopago|ficha|prueba|quitar)\s+\+?[\d\s]{8,}$/i.test(t)
+    /^(pausa|activa|pagado|nopago|ficha|prueba|quitar)\s+(ig:\s*)?\+?[\d\s]{8,}$/i.test(t)
   );
 };
 
@@ -135,6 +137,7 @@ export async function comandoAdmin(adminTel, texto) {
     r = AYUDA;
   }
 
+  r = legibleParaAdmin(r);
   await enviarTexto(adminTel, r);
   return r;
 }
