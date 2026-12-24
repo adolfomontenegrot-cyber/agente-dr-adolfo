@@ -102,6 +102,16 @@ export const negocio = {
   seguimientosSinRespuesta: 2, // si nunca contó qué le pasa, solo estos primeros toques
   horaPreferidaSeguimiento: { desde: 9, hasta: 21 }, // no inicia mensajes de noche
 
-  // ----------------------------------------------------- Recordatorio de cita
-  recordatorioHorasAntes: 24,
+  // ----------------------------------------------------- Recordatorios de cita
+  // Se mandan en orden; si la hora se agendó con poca anticipación, se salta a la que corresponda.
+  // Una vez que confirma, ya no se le pide confirmar de nuevo: solo le llega el "te esperamos hoy".
+  recordatorios: [
+    { clave: '2d', horasAntes: 48 },
+    { clave: '1d', horasAntes: 24 },
+    { clave: 'hoy', mananaDelDia: true, desde: 8 }, // la mañana del día (si la hora es al menos 2 h después)
+  ],
+  recordatorioHorasAntes: 48, // (compatibilidad) el primero de la lista
+  // Si a pocas horas sigue sin confirmar: 'avisar' te avisa a ti; 'liberar' además cancela la hora
+  // en la agenda (queda libre para otro) y le escribe al paciente para reagendar.
+  sinConfirmar: { horasAntes: 3, accion: 'avisar' },
 };

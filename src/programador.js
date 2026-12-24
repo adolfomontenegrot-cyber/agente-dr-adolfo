@@ -19,44 +19,116 @@ const ZONA = negocio.zonaHoraria;
 const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
 const primerNombre = (c) => (c.nombre_completo || c.nombre_whatsapp || '').split(' ')[0];
 
-// ----------------------------------------------------- Recordatorio de cita
-export async function recordatorios(ahora = DateTime.now().setZone(ZONA)) {
-  if (!horaDeEscribir(ahora)) return;
-  for (const cita of citasActivas()) {
-    if (cita.estado !== 'confirmada' || cita.recordatorio_enviado) continue;
-    if (!puedeHablarCon(cita.telefono)) continue; // pausa general o modo prueba: se manda cuando se levante
-    const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
-    const horasFaltan = inicio.diff(ahora, 'hours').hours;
-    if (horasFaltan > negocio.recordatorioHorasAntes || horasFaltan < 2) continue;
+// ----------------------------------------------------- Recordatorios de cita
+// 2 días antes, 1 día antes y la mañana del día (negocio.recordatorios). Mientras no confirme, cada uno
+// le pide confirmar con botones; cuando confirma, solo le llega el "te esperamos hoy".
+const enviados = (cita) => new Set(String(cita.recordatorios || '').split(',').filter(Boolean));
+const marcar = (cita, claves) =>
+  updateCita(cita.id, { recordatorios: [...new Set([...enviados(cita), ...claves])].join(','), recordatorio_enviado: 1 });
 
+/** Qué recordatorio le toca ahora a esta cita (o null). Si hay varios atrasados, solo el más cercano a la hora. */
+export function recordatorioQueToca(cita, ahora) {
+  const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
+  const horasFaltan = inicio.diff(ahora, 'hours').hours;
+  if (horasFaltan < 2) return null;
+  const ya = enviados(cita);
+  // Recién agendada: ya recibió su confirmación, no se le recuerda al tiro
+  const creada = cita.creado ? DateTime.fromSQL(cita.creado, { zone: 'utc' }) : null;
+  const reciente = creada?.isValid && ahora.diff(creada, 'hours').hours < 12;
+  const pasos = negocio.recordatorios || [{ clave: '1d', horasAntes: negocio.recordatorioHorasAntes || 24 }];
+  const vencidos = pasos.filter((p) => {
+    if (ya.has(p.clave)) return false;
+    if (p.mananaDelDia) return inicio.hasSame(ahora, 'day') && ahora.hour >= (p.desde ?? 8);
+    return horasFaltan <= p.horasAntes && ahora.hour >= 9;
+  });
+  if (!vencidos.length) return null;
+  const toca = vencidos.at(-1);
+  if (reciente && !toca.mananaDelDia) return { paso: null, saltar: vencidos.map((p) => p.clave) };
+  return { paso: toca, saltar: vencidos.map((p) => p.clave) };
+}
+
+export async function recordatorios(ahora = DateTime.now().setZone(ZONA)) {
+  if (!horaDeEscribir(ahora, 8, 21)) return;
+  for (const cita of citasActivas()) {
+    if (!['confirmada', 'asistencia_confirmada'].includes(cita.estado)) continue;
+    if (!puedeHablarCon(cita.telefono)) continue; // pausa general o modo prueba: se manda cuando se levante
+    const t = recordatorioQueToca(cita, ahora);
+    if (!t) continue;
+    if (!t.paso) {
+      marcar(cita, t.saltar);
+      continue;
+    }
+    const confirmo = cita.estado === 'asistencia_confirmada';
     const c = getContacto(cita.telefono);
-    const tipo = negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'cita';
+    const nombre = primerNombre(c);
+    const tipo = (negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'cita').toLowerCase();
     const cuando = etiquetaFechaHora(cita.inicio);
+    const hora = DateTime.fromISO(cita.inicio).setZone(ZONA).toFormat('HH:mm');
+    const hoy = t.paso.mananaDelDia;
     try {
-      if (ventanaAbierta(c.ultimo_entrante)) {
-        await enviarConBotones(
-          cita.telefono,
-          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? Soy ${config.nombreAsistente}, la asistente virtual del Dr. Adolfo Montenegro.\nTe recuerdo tu ${tipo.toLowerCase()}: ${cuando}.\n📍 ${negocio.direccion}\n¿Nos confirmas tu asistencia?`,
-          [
-            { id: `conf_${cita.id}`, titulo: 'Confirmo' },
-            { id: `reag_${cita.id}`, titulo: 'Necesito reagendar' },
-          ]
-        );
+      if (confirmo) {
+        // Ya confirmó: no se le vuelve a preguntar. Solo el día mismo, y solo si se le puede escribir gratis.
+        if (hoy && ventanaAbierta(c.ultimo_entrante)) {
+          await enviar(cita.telefono, `Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Te esperamos hoy a las ${hora} 😊\n📍 ${negocio.direccion}`);
+        }
+      } else if (ventanaAbierta(c.ultimo_entrante)) {
+        const texto = hoy
+          ? `Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Hoy tienes tu ${tipo} a las ${hora} con el Dr. Adolfo.\n📍 ${negocio.direccion}\n¿Nos confirmas que vienes?`
+          : `Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Soy ${config.nombreAsistente}, la asistente virtual del Dr. Adolfo Montenegro.\nTe recuerdo tu ${tipo}: ${cuando}.\n📍 ${negocio.direccion}\n¿Nos confirmas tu asistencia?`;
+        await enviarConBotones(cita.telefono, texto, [
+          { id: `conf_${cita.id}`, titulo: 'Confirmo' },
+          { id: `reag_${cita.id}`, titulo: 'Necesito reagendar' },
+        ]);
       } else if (config.tplRecordatorio) {
         await enviarPlantillaRegistrada(
           cita.telefono,
           config.tplRecordatorio,
-          [primerNombre(c) || 'hola', tipo.toLowerCase(), cuando],
+          [nombre || 'hola', tipo, cuando],
           `[Recordatorio por plantilla] ${tipo} ${cuando} — botones: Confirmo / Necesito reagendar`
         );
       } else {
         console.warn('Sin plantilla de recordatorio y ventana cerrada para', cita.telefono);
       }
-      updateCita(cita.id, { recordatorio_enviado: 1 });
+      marcar(cita, t.saltar);
     } catch (e) {
       console.error('Recordatorio falló', cita.id, e.message);
-      if (String(e.message).includes('template')) updateCita(cita.id, { recordatorio_enviado: 1 });
+      if (String(e.message).includes('template')) marcar(cita, t.saltar);
     }
+  }
+}
+
+/** A pocas horas de la cita y sin confirmar: te avisa a ti, o libera la hora si así lo configuraste. */
+export async function sinConfirmar(ahora = DateTime.now().setZone(ZONA)) {
+  const regla = negocio.sinConfirmar;
+  if (!regla) return;
+  for (const cita of citasActivas()) {
+    if (cita.estado !== 'confirmada') continue;
+    const ya = enviados(cita);
+    if (ya.has('sin_conf') || !['2d', '1d', 'hoy'].some((k) => ya.has(k))) continue; // solo si alcanzó a recibir recordatorios
+    const horasFaltan = DateTime.fromISO(cita.inicio).diff(ahora, 'hours').hours;
+    if (horasFaltan > regla.horasAntes || horasFaltan < 0) continue;
+    const c = getContacto(cita.telefono);
+    const quien = c.nombre_completo || c.nombre_whatsapp || '';
+    const cuando = etiquetaFechaHora(cita.inicio);
+    marcar(cita, ['sin_conf']);
+    if (regla.accion === 'liberar' && cita.web_id && puedeHablarCon(cita.telefono)) {
+      try {
+        await web.cancelar(cita.web_id);
+        updateCita(cita.id, { estado: 'liberada' });
+        await enviar(
+          cita.telefono,
+          `Hola${primerNombre(c) ? ' ' + primerNombre(c) : ''}, ¿cómo estás? Como no alcanzamos a confirmar tu hora de ${cuando}, la liberamos 🙏\nSi quieres, te busco otra.`
+        ).catch((e) => console.error('Aviso de hora liberada', e.message));
+        await avisarAdmin(`🔓 Liberé la hora de ${quien} +${cita.telefono} (${cuando}) porque no confirmó. Quedó libre en la agenda.`);
+        continue;
+      } catch (e) {
+        console.error('No pude liberar la cita', cita.id, e.message);
+      }
+    }
+    await avisarAdmin(
+      `⚠️ ${quien} +${cita.telefono} no ha confirmado su hora de ${cuando} (cita #${cita.id}).\n` +
+        `Si quieres dejarla libre para otro paciente, escribe: libera ${cita.id}`
+    );
   }
 }
 
@@ -304,6 +376,7 @@ export function iniciarProgramador() {
         await pagosPendientes();
       }
       await recordatorios();
+      await sinConfirmar().catch((e) => console.error('Sin confirmar:', e.message));
       await seguimientos();
       await avisosSinRespuesta().catch((e) => console.error('Avisos sin respuesta:', e.message));
       await renovarToken().catch((e) => console.error('Instagram:', e.message));

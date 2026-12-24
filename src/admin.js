@@ -1,13 +1,14 @@
 // Comandos que Adolfo le puede mandar al bot desde su número (el de ADMIN_PHONES).
 import { DateTime } from 'luxon';
 import { negocio } from './negocio.js';
-import { getContacto, updateContacto, citasActivas, citasActivasDe, updateCita } from './db.js';
+import { getContacto, updateContacto, citasActivas, citasActivasDe, updateCita, getCita } from './db.js';
+import * as web from './web.js';
+import { enviar, legibleParaAdmin } from './salida.js';
 import { etiquetaFechaHora, actualizarEvento, COLORES } from './calendar.js';
 import { enviarTexto } from './whatsapp.js';
-import { legibleParaAdmin } from './salida.js';
 import { soloDigitos, plata } from './util.js';
 import { procesarAdmin } from './admin-agente.js';
-import { setPausaGeneral, setModoPrueba, autorizarPrueba, quitarPrueba, resumenControl } from './control.js';
+import { setPausaGeneral, setModoPrueba, autorizarPrueba, quitarPrueba, resumenControl, puedeHablarCon } from './control.js';
 
 const AYUDA = `Puedes escribirme normal, por ejemplo:
 "agenda a Yasna y a Jaime"
@@ -22,6 +23,7 @@ prueba 56912345678 → autorizas ese número en modo prueba
 quitar 56912345678 → lo sacas del modo prueba
 prueba off → Mariana habla con todos · prueba on → solo con los autorizados
 agenda → próximas citas (7 días)
+libera 12 → cancela la cita #12 (queda libre) y le avisa al paciente
 pausa 56912345678 → el bot deja de responder a ese número
 activa 56912345678 → el bot vuelve a responder
 pagado 56912345678 → marcas el abono como verificado
@@ -43,6 +45,7 @@ export const esComandoRapido = (texto) => {
     /^(agenda|hoy|ayuda|comandos|estado|prueba)$/i.test(t) ||
     /^(pausa|activa)\s+todo$/i.test(t) ||
     /^prueba\s+(on|off)$/i.test(t) ||
+    /^libera\s+#?\d{1,7}$/i.test(t) ||
     /^(pausa|activa|pagado|nopago|ficha|prueba|quitar)\s+(ig:\s*)?\+?[\d\s]{8,}$/i.test(t)
   );
 };
@@ -82,6 +85,29 @@ export async function comandoAdmin(adminTel, texto) {
   } else if (c === 'quitar' && arg) {
     quitarPrueba(telDe(arg));
     r = `Listo, +${telDe(arg)} salió del modo prueba.\n${resumenControl()}`;
+  } else if (c === 'libera' && arg) {
+    const cita = getCita(Number(soloDigitos(arg)));
+    if (!cita || !['pendiente_pago', 'confirmada', 'asistencia_confirmada'].includes(cita.estado)) {
+      r = `No encontré una cita activa #${soloDigitos(arg)}.`;
+    } else {
+      try {
+        if (cita.web_id) await web.cancelar(cita.web_id);
+        updateCita(cita.id, { estado: 'liberada' });
+        const p = getContacto(cita.telefono);
+        const nombre = (p.nombre_completo || p.nombre_whatsapp || '').split(' ')[0];
+        let avisado = false;
+        if (puedeHablarCon(cita.telefono)) {
+          await enviar(
+            cita.telefono,
+            `Hola${nombre ? ' ' + nombre : ''}, ¿cómo estás? Como no alcanzamos a confirmar tu hora de ${etiquetaFechaHora(cita.inicio)}, la liberamos 🙏\nSi quieres, te busco otra.`
+          ).then(() => (avisado = true)).catch(() => {});
+        }
+        r = `🔓 Listo, la hora de ${p.nombre_completo || p.nombre_whatsapp || '+' + cita.telefono} (${etiquetaFechaHora(cita.inicio)}) quedó libre.` +
+          (avisado ? ' Le avisé y le ofrecí reagendar.' : ' No le pude escribir: avísale tú.');
+      } catch (e) {
+        r = `No pude liberar la cita #${cita.id}: ${String(e.message).slice(0, 150)}`;
+      }
+    }
   } else if (c === 'agenda' || c === 'hoy') {
     const hasta = DateTime.now().plus({ days: 7 });
     const lista = citasActivas().filter((x) => DateTime.fromISO(x.inicio) <= hasta && DateTime.fromISO(x.inicio) >= DateTime.now().minus({ hours: 2 }));

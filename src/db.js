@@ -74,6 +74,7 @@ export function getDb() {
   agregar('citas', 'pay_url', 'TEXT');
   agregar('citas', 'profesional', 'TEXT');
   agregar('contactos', 'hora_elegida', 'TEXT');
+  agregar('citas', 'recordatorios', "TEXT DEFAULT ''"); // claves de recordatorios ya enviados (2d,1d,hoy,sin_conf)
   agregar('contactos', 'wa', 'TEXT'); // contacto de Instagram: su número de WhatsApp
   agregar('contactos', 'ig', 'TEXT'); // contacto de WhatsApp: su clave de Instagram (ig:…), si llegó por ahí
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_citas_web ON citas(web_id) WHERE web_id IS NOT NULL');
@@ -263,7 +264,7 @@ export function getCita(id) {
 
 const CAMPOS_CITA = new Set([
   'inicio', 'fin', 'estado', 'event_id', 'comprobante', 'pago_verificado',
-  'recordatorio_enviado', 'aviso_pago_enviado', 'confirmacion_enviada', 'pay_url', 'profesional', 'tipo', 'telefono',
+  'recordatorio_enviado', 'aviso_pago_enviado', 'confirmacion_enviada', 'pay_url', 'profesional', 'tipo', 'telefono', 'recordatorios',
 ]);
 
 export function updateCita(id, campos) {

@@ -213,6 +213,14 @@ Te llegan avisos de 🔥 leads calientes, 💰 horas pagadas (para verificar en 
 
 Desde tu número no puedes probar como paciente. Para probar en WhatsApp real usa otro teléfono.
 
+### Recordatorios y confirmación
+
+Mariana recuerda cada hora **2 días antes, 1 día antes y la mañana del día** (desde las 8:00), con botones
+"Confirmo / Necesito reagendar". Si ya confirmó, no le vuelve a preguntar: solo le llega "te esperamos hoy".
+Si a 3 horas de la cita sigue sin confirmar, te avisa y puedes escribir `libera <n° de cita>`: la hora queda
+libre en Albar y Mariana le ofrece reagendar. Para que la libere sola, en `src/negocio.js` cambia
+`sinConfirmar.accion` a `'liberar'`. Los tiempos se ajustan en `negocio.recordatorios`.
+
 ## 7. Costos
 
 - **Claude**: se paga por uso en console.anthropic.com. El modelo por defecto es `claude-sonnet-5-5`. Puedes cambiar a `claude-haiku-5-5` en `CLAUDE_MODEL` si quieres algo más barato.
