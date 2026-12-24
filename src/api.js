@@ -10,6 +10,8 @@ import { ESTADOS_ORDEN, proponerAgenda, proponerInvitacion, enviarLote, quien } 
 import { sincronizarPacientes } from './pacientes.js';
 import { etiquetaDia } from './calendar.js';
 import { telefonoWa } from './web.js';
+import { ETAPAS, listarLeads, conversacion, marianaCon, editarLead } from './crm.js';
+import { getDb } from './db.js';
 
 function autorizado(req) {
   let secreto = '';
@@ -69,6 +71,25 @@ export function rutasApi(app) {
       console.error('API enviar', e);
       res.status(500).json({ error: e.message });
     }
+  });
+
+  // ---- CRM (pestaña Leads del panel)
+  const claveValida = (k) => /^(ig:\d{5,30}|\d{8,15})$/.test(String(k || ''));
+  r.get('/crm/leads', (req, res) => {
+    const dias = Math.min(365, Math.max(1, Number(req.query.dias) || 60));
+    res.json({ etapas: ETAPAS, leads: listarLeads({ dias }) });
+  });
+  r.get('/crm/conversacion', (req, res) => {
+    const clave = String(req.query.clave || '');
+    if (!claveValida(clave)) return res.status(400).json({ error: 'Clave inválida.' });
+    res.json({ mensajes: conversacion(clave) });
+  });
+  r.post('/crm/lead', (req, res) => {
+    const { clave, marianaActiva, perdido, notas } = req.body || {};
+    if (!claveValida(clave) || !getDb().prepare('SELECT 1 FROM contactos WHERE telefono = ?').get(clave)) return res.status(400).json({ error: 'Clave inválida.' });
+    if (typeof marianaActiva === 'boolean') marianaCon(clave, marianaActiva);
+    if (typeof perdido === 'boolean' || typeof notas === 'string') editarLead(clave, { perdido, notas });
+    res.json({ ok: true });
   });
 
   app.use('/api', r);
