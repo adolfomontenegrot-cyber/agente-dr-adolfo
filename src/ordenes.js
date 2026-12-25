@@ -32,7 +32,10 @@ export function quien(telefono) {
 export function tratamientoCorto(p) {
   const t = String(p?.tratamientos || '').split(';')[0].trim();
   if (!t || /^(nuevo )?plan de tratamiento$/i.test(t) || /^tratamiento$/i.test(t)) return 'salud de encías';
-  return t.toLowerCase();
+  // La plantilla ya dice "tu tratamiento de …": se quita la palabra repetida ("Tratamiento periodontal" → "periodoncia")
+  const limpio = t.toLowerCase().replace(/^tratamiento\s+(de\s+)?/, '').trim();
+  if (/^periodontal\b/.test(limpio)) return 'periodoncia' + limpio.slice('periodontal'.length);
+  return limpio || 'salud de encías';
 }
 
 // ------------------------------------------------------------ Textos (mismos que las plantillas de Meta)
