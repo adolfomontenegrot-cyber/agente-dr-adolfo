@@ -121,3 +121,27 @@ test('horas para el mismo día solo con 2 h de aviso', async () => {
   ], ahora);
   assert.deepEqual(r, [{ fecha: '2027-01-06', horas: ['15:10', '18:00'] }, { fecha: '2027-01-07', horas: ['09:00'] }]);
 });
+
+test('si Meta no entrega un mensaje (ej. falta de pago), avisa al Dr. y marca la orden con error', async () => {
+  const { parsearWebhook } = await import('../src/whatsapp.js');
+  const evs = parsearWebhook({ entry: [{ changes: [{ field: 'messages', value: { statuses: [
+    { id: 'wamid.X1', status: 'failed', recipient_id: '56959196839', errors: [{ code: 131042, title: 'Business eligibility payment issue' }] },
+    { id: 'wamid.X2', status: 'delivered', recipient_id: '56959196839' },
+  ] } }] }] });
+  assert.equal(evs.length, 1);
+  assert.deepEqual([evs[0].tipo, evs[0].codigo], ['fallo', 131042]);
+  const db = await import('../src/db.js');
+  const o = db.crearOrden({ lote: 'L-fallo', tipo: 'primera', telefono: '56959196839', estado: 'enviada' });
+  const servidor = crearApp().listen(0);
+  try {
+    await fetch(`http://127.0.0.1:${servidor.address().port}/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ object: 'whatsapp_business_account', entry: [{ changes: [{ field: 'messages', value: { statuses: [{ id: 'wamid.X1', status: 'failed', recipient_id: '56959196839', errors: [{ code: 131042 }] }] } }] }] }) });
+    await new Promise((r) => setTimeout(r, 150));
+    const orden = db.getDb().prepare('SELECT * FROM ordenes WHERE id = ?').get(o.id);
+    assert.equal(orden.estado, 'error');
+    assert.match(orden.detalle, /método de pago/);
+    assert.ok(avisos.some((a) => /No le llegó el WhatsApp[\s\S]*método de pago/.test(a)));
+  } finally {
+    servidor.close();
+  }
+});

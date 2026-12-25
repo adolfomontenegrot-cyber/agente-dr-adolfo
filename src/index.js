@@ -2,8 +2,8 @@
 import express from 'express';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
-import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste, clavesVinculadas } from './db.js';
-import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia } from './whatsapp.js';
+import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste, clavesVinculadas, ordenesAbiertasDe, updateOrden } from './db.js';
+import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia, motivoFallo } from './whatsapp.js';
 import { procesarTurnoSeguro } from './agente.js';
 import { comandoAdmin } from './admin.js';
 import { iniciarProgramador } from './programador.js';
@@ -95,6 +95,20 @@ async function avisarBloqueado(tel, motivo, texto) {
 // ------------------------------------------------------- Manejo de eventos
 async function manejarEvento(ev) {
   if (yaProcesado(ev.waId)) return;
+
+  if (ev.tipo === 'fallo') {
+    const motivo = motivoFallo(ev.codigo, ev.detalle);
+    console.error('[NO ENTREGADO]', ev.telefono, ev.codigo, ev.detalle);
+    for (const o of ordenesAbiertasDe(ev.telefono)) updateOrden(o.id, { estado: 'error', detalle: `No le llegó: ${motivo}`.slice(0, 300) });
+    if (config.adminPhones.includes(ev.telefono)) return; // un aviso al Dr. que falló: no se le avisa de nuevo (evita un bucle)
+    const c = getContacto(ev.telefono);
+    const clave = 'aviso_fallo:' + ev.telefono;
+    const ultimo = getAjuste(clave);
+    if (ultimo && Date.now() - new Date(ultimo).getTime() < 3600_000) return; // uno por hora por persona
+    setAjuste(clave, new Date().toISOString());
+    await avisarAdmin(`⚠️ No le llegó el WhatsApp a ${c.nombre_completo || c.nombre_whatsapp || ''} +${ev.telefono}: ${motivo}.`).catch(() => {});
+    return;
+  }
 
   // Adolfo respondió desde la app de WhatsApp Business (o de Instagram) → el bot se calla un rato en ese chat
   if (ev.tipo === 'eco') {

@@ -159,6 +159,22 @@ export function firmaValida(rawBody, header) {
   );
 }
 
+/** Explicación simple de por qué Meta no entregó un mensaje. */
+export function motivoFallo(codigo, detalle = '') {
+  const m = {
+    131042: 'falta el método de pago en la cuenta de WhatsApp de Mariana (Meta no cobra las plantillas)',
+    131049: 'Meta frenó el mensaje de marketing para no saturar a esa persona; prueba en unos días o que te escriba primero',
+    131050: 'esa persona bloqueó los mensajes de marketing de empresas',
+    131026: 'ese número no tiene WhatsApp o no puede recibir el mensaje',
+    131047: 'pasaron más de 24 h desde su último mensaje y no se usó plantilla',
+    131051: 'tipo de mensaje no soportado',
+    132001: 'la plantilla no existe o no está aprobada',
+    130472: 'Meta no lo entregó (lo dejó fuera de un experimento propio)',
+    131056: 'se le mandaron demasiados mensajes seguidos',
+  };
+  return m[codigo] || `Meta respondió: ${detalle || 'error ' + codigo}`;
+}
+
 // Convierte el JSON del webhook en una lista simple de eventos.
 export function parsearWebhook(body) {
   const eventos = [];
@@ -173,6 +189,13 @@ export function parsearWebhook(body) {
           eventos.push({ tipo: 'eco', telefono: m.to, texto: textoDe(m), waId: m.id });
         }
         continue;
+      }
+
+      // Meta avisa si un mensaje NO se pudo entregar (falta de pago, número sin WhatsApp, etc.)
+      for (const st of v.statuses || []) {
+        if (st.status !== 'failed') continue;
+        const e = (st.errors || [])[0] || {};
+        eventos.push({ tipo: 'fallo', telefono: st.recipient_id, waId: 'fallo:' + st.id, codigo: e.code, detalle: e.error_data?.details || e.title || e.message || '' });
       }
 
       for (const m of v.messages || []) {
