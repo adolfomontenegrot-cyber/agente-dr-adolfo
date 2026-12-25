@@ -20,6 +20,7 @@ const MAX_VUELTAS = 8;
 export function armarMensajes(historial) {
   const out = [];
   for (const m of historial) {
+    if (!String(m.texto || '').trim()) continue; // un mensaje vacío (ej. audio sin texto) rompe la llamada a Claude
     const rol = m.rol === 'assistant' ? 'assistant' : 'user';
     const ultimo = out[out.length - 1];
     if (ultimo && ultimo.role === rol) ultimo.content += '\n' + m.texto;

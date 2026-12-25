@@ -130,7 +130,15 @@ async function manejarEvento(ev) {
   // Comandos de Adolfo
   if (config.adminPhones.includes(tel)) {
     updateContacto(tel, { ultimo_entrante: new Date().toISOString() });
-    await comandoAdmin(tel, ev.texto || '');
+    // El Dr. también puede mandarle notas de voz a Mariana: se transcriben y se tratan como texto
+    let texto = ev.texto || '';
+    if (ev.clase === 'audio') {
+      const t = await textoDeNotaDeVoz(ev);
+      texto = t.startsWith('[Nota de voz, transcrita] ') ? t.slice('[Nota de voz, transcrita] '.length) : '';
+      if (!texto) return enviar(tel, 'No pude escuchar tu nota de voz 🙏 ¿Me la escribes?').catch(() => {});
+    }
+    if (!texto.trim()) return enviar(tel, 'Por ahora solo entiendo texto y notas de voz 🙏').catch(() => {});
+    await comandoAdmin(tel, texto);
     return;
   }
 
