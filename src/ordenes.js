@@ -228,8 +228,8 @@ export async function responderOrden(telefono, ordenId, respuesta) {
 
   if (respuesta === 'si') {
     if (o.tipo === 'primera')
-      return { resultado: `Quiere venir: explica qué incluye la primera consulta y su valor, busca horas con tratamiento_id=${config.tratamientoPrimeraConsulta} y ofrécele dos opciones.` };
-    if (o.tipo !== 'agenda') return { resultado: `Quiere agendar: busca horas con tratamiento_id=${config.tratamientoSesion} y ofrécele dos opciones.` };
+      return { resultado: `Quiere venir: explica qué incluye la primera consulta y su valor, busca horas con tratamiento_id=${config.tratamientoPrimeraConsulta} y ofrécele tres días, uno por línea.` };
+    if (o.tipo !== 'agenda') return { resultado: `Quiere agendar: busca horas con tratamiento_id=${config.tratamientoSesion} y ofrécele tres días, uno por línea.` };
     const cita = getCita(o.cita_id);
     if (!cita) return { error: 'No encontré la cita de esta orden. Usa derivar_a_humano.' };
     await web.confirmarAsistencia(cita.web_id);
@@ -252,7 +252,7 @@ export async function responderOrden(telefono, ordenId, respuesta) {
   if (respuesta === 'otro_horario') {
     updateOrden(o.id, { estado: 'otro_horario' });
     return {
-      resultado: `Busca horas con buscar_horas (tratamiento_id=${config.tratamientoSesion}) y ofrécele dos opciones.` +
+      resultado: `Busca horas con buscar_horas (tratamiento_id=${config.tratamientoSesion}) y ofrécele tres días, uno por línea.` +
         (o.cita_id ? ` Cuando elija, usa reagendar_hora con cita_id=${o.cita_id}.` : ' Cuando elija, usa reservar_hora.'),
     };
   }

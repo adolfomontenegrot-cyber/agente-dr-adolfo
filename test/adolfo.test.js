@@ -217,6 +217,20 @@ test('orden por WhatsApp: busca, propone, no envía sin un sí nuevo y después 
   assert.match(historial(YASNA), /Hola Yasna, ¿cómo estás\? Soy Mariana, la asistente virtual del Dr\. Adolfo Montenegro\.\nTengo la misión de agendarte: te reservamos el .+ a las 11:00/);
 });
 
+test('"Envía" con una propuesta pendiente la manda directo, sin volver a armarla', async () => {
+  const { comandoAdmin, esSiEnvia } = await import('../src/admin.js');
+  const { proponerInvitacion } = await import('../src/ordenes.js');
+  for (const t of ['si', 'Sí', 'Envía', 'envialo', 'dale', 'Sí, envía', 'ok']) assert.ok(esSiEnvia(t), t);
+  for (const t of ['si pero a las 12', 'agenda a Cruz', 'sin enviar']) assert.ok(!esSiEnvia(t), t);
+  const OTRO = '56977770001';
+  db.updateContacto(OTRO, { nombre_completo: 'Paciente Prueba Envía' });
+  const p = proponerInvitacion('control', [OTRO]);
+  guion = []; // no debe llamar a Claude
+  await comandoAdmin(ADMIN, 'Envía');
+  assert.deepEqual(db.ordenesDeLote(p.lote).map((o) => o.estado), ['enviada']);
+  assert.match(db.getHistorial(`admin:${ADMIN}`, 5).at(-1).texto, /Listo, envié 1/);
+});
+
 test('el paciente confirma: se marca en la web, le llega la confirmación y se avisa al Dr.', async () => {
   llega(YASNA, 'Sí, puedo ir');
   guion = [

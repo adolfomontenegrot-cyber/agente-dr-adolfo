@@ -2,12 +2,12 @@
 // y las ejecuta con herramientas. Nada se envía a pacientes sin su "sí" a una propuesta que ya vio.
 import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
-import { getDb, addMensaje, getHistorial, getPaciente, getPacientePorRut, buscarPacientesPorNombre, listPacientes, ordenesRecientes, citasActivasDe } from './db.js';
+import { getDb, addMensaje, getHistorial, getPaciente, getPacientePorRut, buscarPacientesPorNombre, listPacientes, ordenesRecientes, citasActivasDe, ordenesPropuestas } from './db.js';
 import { promptAdmin } from './prompt.js';
 import { armarMensajes } from './agente.js';
 import { enviarTexto } from './whatsapp.js';
 import { ESTADOS, nombreCompleto, sincronizarPacientes } from './pacientes.js';
-import { proponerAgenda, proponerInvitacion, enviarLote, resumenOrdenes } from './ordenes.js';
+import { proponerAgenda, proponerInvitacion, enviarLote, resumenOrdenes, quien } from './ordenes.js';
 import { etiquetaFechaHora, etiquetaDia } from './calendar.js';
 import * as web from './web.js';
 import { normalizarRut } from './util.js';
@@ -174,9 +174,15 @@ export async function procesarAdmin(telefono, texto) {
   addMensaje(clave(telefono), 'user', texto);
   const mensajes = armarMensajes(getHistorial(clave(telefono), 20));
   const ahora = DateTime.now().setZone('America/Santiago').setLocale('es-CL').toFormat("cccc d 'de' LLLL yyyy, HH:mm");
+  // La propuesta que está esperando su sí (si hay): así no se arma otra de nuevo en cada mensaje
+  const pendientes = ordenesPropuestas();
+  const pendiente = pendientes.length
+    ? `PROPUESTA PENDIENTE (lote ${pendientes.at(-1).lote}), ya mostrada al Dr.: ${pendientes.filter((o) => o.lote === pendientes.at(-1).lote).map((o) => `${quien(o.telefono)}${o.fecha ? ' ' + o.fecha + ' ' + o.hora : ''} (${o.tipo})`).join('; ')}. ` +
+      'Si dice que sí o que la envíes, llama enviar_propuesta con ESE lote; no armes una nueva. Arma una nueva solo si pide cambiarla.'
+    : 'No hay propuestas pendientes.';
   const system = [
     { type: 'text', text: promptAdmin, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `Ahora: ${ahora} (hora de Chile).` },
+    { type: 'text', text: `Ahora: ${ahora} (hora de Chile).\n${pendiente}` },
   ];
 
   let textoFinal = '';

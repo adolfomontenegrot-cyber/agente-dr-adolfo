@@ -1,13 +1,14 @@
 // Comandos que Adolfo le puede mandar al bot desde su número (el de ADMIN_PHONES).
 import { DateTime } from 'luxon';
 import { negocio } from './negocio.js';
-import { getContacto, updateContacto, citasActivas, citasActivasDe, updateCita, getCita } from './db.js';
+import { getContacto, updateContacto, citasActivas, citasActivasDe, updateCita, getCita, addMensaje, ordenesPropuestas } from './db.js';
 import * as web from './web.js';
 import { enviar, legibleParaAdmin } from './salida.js';
 import { etiquetaFechaHora, actualizarEvento, COLORES } from './calendar.js';
 import { enviarTexto } from './whatsapp.js';
 import { soloDigitos, plata } from './util.js';
 import { procesarAdmin } from './admin-agente.js';
+import { enviarLote } from './ordenes.js';
 import { setPausaGeneral, setModoPrueba, autorizarPrueba, quitarPrueba, resumenControl, puedeHablarCon } from './control.js';
 
 const AYUDA = `Puedes escribirme normal, por ejemplo:
@@ -50,7 +51,31 @@ export const esComandoRapido = (texto) => {
   );
 };
 
+// "sí", "envía", "dale"… cuando hay una propuesta esperando: se envía directo, sin pasar por Claude
+export const esSiEnvia = (texto) =>
+  /^\s*(s[ií]+|sip|ya|dale|ok(ey)?|okay|listo|confirmo|env[ií]a(l[oa]s?)?|manda(l[oa]s?)?|s[ií],?\s*(env[ií]a(l[oa]s?)?|manda(l[oa]s?)?|dale))\s*[.!👍]*\s*$/i.test(texto);
+
+async function enviarPropuestaPendiente(adminTel, texto) {
+  // Solo propuestas recientes (de las últimas 3 h): un "sí" no manda algo que se armó hace días
+  const limite = Date.now() - 3 * 3600_000;
+  const pendientes = ordenesPropuestas().filter((o) => !o.creado || new Date(o.creado.replace(' ', 'T') + 'Z').getTime() > limite);
+  if (!pendientes.length) return false;
+  const lote = pendientes.at(-1).lote;
+  addMensaje(`admin:${adminTel}`, 'user', texto);
+  const r = await enviarLote(lote);
+  let msg;
+  if (r.error) msg = `No pude enviar: ${r.error}`;
+  else {
+    msg = r.enviados ? `✅ Listo, envié ${r.enviados}. Las respuestas las voy tomando yo y te aviso.` : 'No se envió ninguna.';
+    if (r.fallidos?.length) msg += `\nNo se pudo con: ${r.fallidos.map((f) => `${f.paciente} (${f.error})`).join(', ')}.`;
+  }
+  addMensaje(`admin:${adminTel}`, 'assistant', msg);
+  await enviarTexto(adminTel, legibleParaAdmin(msg));
+  return true;
+}
+
 export async function comandoAdmin(adminTel, texto) {
+  if (esSiEnvia(texto) && (await enviarPropuestaPendiente(adminTel, texto))) return;
   if (!esComandoRapido(texto)) {
     try {
       return await procesarAdmin(adminTel, texto);
