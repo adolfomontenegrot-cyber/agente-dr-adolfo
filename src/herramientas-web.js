@@ -4,7 +4,7 @@ import { config } from './config.js';
 import { negocio } from './negocio.js';
 import { getContacto, updateContacto, crearCita, getCita, updateCita, citasActivasDe, getCitaPorWebId, ordenDeCita as getCitaOrden, clavesVinculadas, citasActivasVinculadas } from './db.js';
 import { etiquetaDia, etiquetaFechaHora } from './calendar.js';
-import { enviar, avisarAdmin, enviarPlantillaRegistrada } from './salida.js';
+import { enviar, avisarAdmin, enviarPlantillaRegistrada, enviarUbicacion } from './salida.js';
 import { esInstagram } from './instagram.js';
 import { soloDigitos } from './util.js';
 import { normalizarRut, plata, correoValido, normalizarFechaNacimiento } from './util.js';
@@ -145,11 +145,13 @@ export async function enviarConfirmacionWeb(cita) {
   const lineas = [
     `¡Listo${nombre ? ', ' + nombre : ''}! Tu hora quedó confirmada ✅`,
     `${cita.tipo} · ${etiquetaFechaHora(cita.inicio)}`,
-    `📍 ${negocio.direccion}`,
-    contacto.rut ? 'Un día antes te escribo para confirmar.' : 'Para completar tu ficha, ¿cuál es tu RUT?',
+    'Antes de tu hora te escribo para que me confirmes 😊',
+    ...(contacto.rut ? [] : ['Para completar tu ficha, ¿cuál es tu RUT?']),
   ];
   try {
     await enviar(cita.telefono, lineas.join('\n'));
+    // Justo después, el pin con el mapa (la dirección completa va en el pin)
+    if (negocio.ubicacion) await enviarUbicacion(cita.telefono, negocio.ubicacion).catch((e) => console.error('Ubicación:', e.message));
   } catch (e) {
     // Agendó por Instagram y ya pasaron 24 h: la confirmación le llega a su WhatsApp por plantilla
     if (!esInstagram(cita.telefono) || !contacto.wa || !config.tplConfirmacion) throw e;
@@ -211,7 +213,7 @@ async function crearEnWeb(turno, eleccion) {
   if (cita.estado === 'confirmada') {
     await enviarConfirmacionWeb(cita);
     turno.confirmacionEnviada = true;
-    return { cita_id: cita.id, resultado: 'Hora confirmada (no requiere pago previo) y resumen ya enviado. No lo repitas.' };
+    return { cita_id: cita.id, resultado: 'Hora confirmada (no requiere pago previo). El paciente YA recibió la confirmación con el día, la hora y el mapa. No escribas nada más en este turno.' };
   }
   const minutos = Math.max(5, Math.round(DateTime.fromISO(b.venceEn).diff(DateTime.now(), 'minutes').minutes));
   return {
@@ -219,7 +221,7 @@ async function crearEnWeb(turno, eleccion) {
     resultado: `Reserva creada en la agenda (${etiquetaFechaHora(cita.inicio)}${b.profesional ? ' con ' + b.profesional : ''}), guardada ${minutos} minutos mientras paga.`,
     siguiente_paso:
       `Manda el link de pago de ${plata(b.abono)}${b.abono < b.precio ? ' (abono; el resto se paga en la consulta)' : ''} en su propia línea: ${r.payUrl} ` +
-      `Dile que la hora se guarda ${minutos} minutos y que apenas pague se confirma sola y le llega el resumen por aquí.`,
+      `Dile que la hora se guarda ${minutos} minutos y que apenas pague se confirma sola y le llega la confirmación con la ubicación por aquí.`,
     tratamiento: t?.nombre,
   };
 }

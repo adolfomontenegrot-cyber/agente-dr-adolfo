@@ -132,6 +132,9 @@ export async function procesarTurno({ telefono, adjuntos = [] }) {
     mensajes.push({ role: 'user', content: resultados });
   }
 
+  // Si en este turno ya salió la confirmación (con el mapa), no se manda otro resumen repetido.
+  // Solo pasa algo si Mariana tiene que preguntar algo de verdad.
+  if (turno.confirmacionEnviada && !/\?/.test(textoFinal)) textoFinal = '';
   const partes = limpiar(textoFinal)
     .split(/\n\s*---+\s*\n/)
     .map((s) => s.trim())

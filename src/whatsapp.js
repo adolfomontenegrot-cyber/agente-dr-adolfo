@@ -63,6 +63,18 @@ export async function enviarTexto(to, texto) {
   });
 }
 
+/** Pin de ubicación (el mapa con el puntito rojo). */
+export async function enviarUbicacion(to, { lat, lng, nombre, direccion }) {
+  revisarDestino(to);
+  return graph(msgs(), {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to,
+    type: 'location',
+    location: { latitude: lat, longitude: lng, name: nombre, address: direccion },
+  });
+}
+
 // Hasta 3 botones; cada título máx. 20 caracteres.
 export async function enviarBotones(to, texto, botones) {
   revisarDestino(to);

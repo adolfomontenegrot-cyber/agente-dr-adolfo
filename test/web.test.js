@@ -143,7 +143,7 @@ test('flujo web: horas de la web → datos → reserva con link → pago confirm
   cita = db.getCita(cita.id);
   assert.equal(cita.estado, 'confirmada');
   assert.equal(cita.confirmacion_enviada, 1);
-  assert.match(db.getHistorial(TEL, 50).map((m) => m.texto).join('\n'), /Tu hora quedó confirmada ✅[\s\S]*¿cuál es tu RUT\?/);
+  assert.match(db.getHistorial(TEL, 50).map((m) => m.texto).join('\n'), /Tu hora quedó confirmada ✅[\s\S]*¿cuál es tu RUT\?[\s\S]*\[Ubicación enviada: 7 Norte 645, oficina 906/);
   assert.equal(guion.length, 0);
 });
 

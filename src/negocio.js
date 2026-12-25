@@ -10,6 +10,8 @@ export const negocio = {
   credencial: 'Periodoncista (c)', // nunca "especialista"
   nombreAgente: 'asistente virtual del Dr. Adolfo', // así se presenta siempre (con su nombre, ver ASISTENTE_NOMBRE)
   direccion: '7 Norte 645, oficina 906, Viña del Mar',
+  // Pin de ubicación que se manda con cada hora confirmada (para que no pregunten dónde queda)
+  ubicacion: { lat: -33.0161055, lng: -71.5511363, nombre: 'Dr. Adolfo Montenegro · Clínica Albar', direccion: '7 Norte 645, oficina 906, Viña del Mar' },
   comoLlegar: 'Clínica Albar. Mapa: https://share.google/PHtJMLacq6jVXa2pS',
   whatsapp: '+56 9 8742 3993',
   instagram: '@dradolfomontenegro',

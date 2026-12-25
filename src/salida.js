@@ -1,13 +1,22 @@
 // Todo lo que el bot manda pasa por aquí: envía, guarda en el historial y avisa a Adolfo.
 import { config } from './config.js';
 import { addMensaje, getContacto, updateContacto } from './db.js';
-import { enviarTexto, enviarBotones, enviarPlantilla, ventanaAbierta } from './whatsapp.js';
+import { enviarTexto, enviarBotones, enviarPlantilla, ventanaAbierta, enviarUbicacion as enviarPinWa } from './whatsapp.js';
 import * as ig from './instagram.js';
 
 export async function enviar(telefono, texto) {
   if (ig.esInstagram(telefono)) await ig.enviarTexto(telefono, texto);
   else await enviarTexto(telefono, texto);
   addMensaje(telefono, 'assistant', texto);
+  updateContacto(telefono, { ultimo_saliente: new Date().toISOString() });
+}
+
+/** Manda la ubicación de la consulta: pin con mapa en WhatsApp, link de Google Maps en Instagram. */
+export async function enviarUbicacion(telefono, u) {
+  const mapa = `https://www.google.com/maps/search/?api=1&query=${u.lat},${u.lng}`;
+  if (ig.esInstagram(telefono)) await ig.enviarTexto(telefono, `📍 ${u.direccion}\n${mapa}`);
+  else await enviarPinWa(telefono, u);
+  addMensaje(telefono, 'assistant', `[Ubicación enviada: ${u.direccion}]`);
   updateContacto(telefono, { ultimo_saliente: new Date().toISOString() });
 }
 
