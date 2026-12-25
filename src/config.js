@@ -64,7 +64,9 @@ export const config = {
 
   // Plantillas de las órdenes del Dr. Adolfo (nombres exactos aprobados en Meta)
   tplOrdenAgenda: opt('TEMPLATE_ORDEN_AGENDA', 'orden_agenda'),
-  tplRecaptura: opt('TEMPLATE_RECAPTURA', 'recaptura'),
+  tplRecaptura: opt('TEMPLATE_RECAPTURA', 'recaptura_v2'),
+  tplRecapturaPerio: opt('TEMPLATE_RECAPTURA_PERIO', 'recaptura_perio'),
+  tplRecapturaAntigua: opt('TEMPLATE_RECAPTURA_ANTIGUA', 'recaptura'), // respaldo mientras Meta aprueba las nuevas
   tplControl: opt('TEMPLATE_CONTROL', 'control'),
   tplPrimera: opt('TEMPLATE_PRIMERA', 'primera_consulta'),
 

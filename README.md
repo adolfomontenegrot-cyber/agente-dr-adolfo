@@ -41,7 +41,9 @@ Los textos del agente se editan sin tocar código:
 | `confirmacion_cita` | Utilidad | Hola {{1}}, ¿cómo estás? Soy Mariana… Tu {{2}} quedó agendada para el {{3}}. 📍 … Si necesitas cambiarla, respóndeme por aquí. (se manda cuando agendas tú desde el panel o alguien reserva en la web) |
 | `orden_agenda` | Utilidad | Hola {{1}}, ¿cómo estás? Soy Mariana… Tengo la misión de agendarte: te reservamos el {{2}} a las {{3}} para seguir con tu tratamiento. ¿Puedes asistir? |
 | `aviso_interno` | Utilidad | Aviso de Mariana para el Dr. Adolfo: {{1}} Respóndeme por aquí si necesitas algo más. (`TEMPLATE_AVISO_ADMIN=aviso_interno`) |
-| `recaptura` | Marketing | …Tengo la misión de ayudarte a comenzar tu tratamiento de {{2}} 🦷 ¿Te busco una hora? |
+| `recaptura_perio` | Marketing | Invitar a comenzar, tratamientos de encías: …Lo complejo de la periodontitis es que avanza sin doler y los dientes se van soltando. ¿Te animas a empezar o lo dejamos para más adelante? 😊 |
+| `recaptura_v2` | Marketing | Invitar a comenzar, otros tratamientos: …si pudiste pensar en tu tratamiento de {{2}} y si tomaste alguna decisión. ¿Te animas a empezar…? |
+| `recaptura` | Marketing | (antigua, respaldo mientras Meta aprueba las nuevas) |
 | `control` | Marketing | …Tengo la misión de agendarte tu control de encías 🦷 ¿Te busco una hora? |
 | `primera_consulta` | Marketing | …Quedó pendiente tu primera consulta para revisar tus encías. ¿Te ayudo a buscar una hora que te acomode? |
 | `seguimiento` | Marketing | …Te escribo por si te quedó alguna duda sobre tu evaluación de encías 🦷 ¿Te busco una hora? (`TEMPLATE_SEGUIMIENTO=seguimiento`) |

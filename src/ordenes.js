@@ -28,6 +28,9 @@ export function quien(telefono) {
   return c.nombre_completo || c.nombre_whatsapp || `+${telefono}`;
 }
 
+/** ¿El tratamiento pendiente es de encías (periodontitis, plan Encías Sanas…)? */
+export const esPerio = (p) => /perio|enc[ií]as?\b|encias sanas|raspado|pulido radicular/i.test(String(p?.tratamientos || ''));
+
 /** Nombre corto del tratamiento pendiente, para la plantilla de recaptura. */
 export function tratamientoCorto(p) {
   const t = String(p?.tratamientos || '').split(';')[0].trim();
@@ -44,6 +47,10 @@ export const TEXTOS = {
   agenda: (nombre, dia, hora) =>
     `Hola ${nombre}, ¿cómo estás? ${yo()}\nTengo la misión de agendarte: te reservamos el ${dia} a las ${hora} para seguir con tu tratamiento.\n¿Puedes asistir?`,
   recaptura: (nombre, tratamiento) =>
+    `Hola ${nombre}, ¿cómo estás? 👋 Te escribe ${config.nombreAsistente}, asistente virtual del Dr. Adolfo Montenegro.\nQuería saber si pudiste pensar en tu tratamiento de ${tratamiento} y si tomaste alguna decisión.\n¿Te animas a empezar o lo dejamos para más adelante? 😊`,
+  recapturaPerio: (nombre) =>
+    `Hola ${nombre}, ¿cómo estás? 👋 Te escribe ${config.nombreAsistente}, asistente virtual del Dr. Adolfo Montenegro.\nQuería saber si pudiste pensar en tu tratamiento de encías. Lo complejo de la periodontitis es que avanza sin doler y los dientes se van soltando.\n¿Te animas a empezar o lo dejamos para más adelante? 😊`,
+  recapturaAntigua: (nombre, tratamiento) =>
     `Hola ${nombre}, ¿cómo estás? ${yo()}\nTengo la misión de ayudarte a comenzar tu tratamiento de ${tratamiento} 🦷\n¿Te busco una hora?`,
   primera: (nombre) =>
     `Hola ${nombre}, ¿cómo estás? ${yo()}\nQuedó pendiente tu primera consulta para revisar tus encías.\n¿Te ayudo a buscar una hora que te acomode?`,
@@ -60,14 +67,23 @@ async function escribirOrden(orden) {
   const tel = orden.telefono;
   const p = getPaciente(tel);
   const nombre = primerNombre(p || {}) || (getContacto(tel).nombre_whatsapp || '').split(' ')[0] || 'hola';
+  // Invitar a comenzar: si es un tratamiento de encías va el mensaje que explica la periodontitis
+  const perio = orden.tipo === 'recaptura' && esPerio(p);
   const params =
-    orden.tipo === 'agenda' ? [nombre, diaCorto(orden.fecha), orden.hora] : orden.tipo === 'recaptura' ? [nombre, tratamientoCorto(p)] : [nombre];
-  const texto = TEXTOS[orden.tipo](...params);
+    orden.tipo === 'agenda' ? [nombre, diaCorto(orden.fecha), orden.hora] : orden.tipo === 'recaptura' && !perio ? [nombre, tratamientoCorto(p)] : [nombre];
+  const texto = perio ? TEXTOS.recapturaPerio(nombre) : TEXTOS[orden.tipo](...params);
   const c = getContacto(tel);
   if (ventanaAbierta(c.ultimo_entrante)) return enviar(tel, texto);
-  const plantilla = PLANTILLA[orden.tipo]();
+  const plantilla = perio ? config.tplRecapturaPerio : PLANTILLA[orden.tipo]();
   if (!plantilla) throw new Error(`Falta la plantilla de ${orden.tipo} (variable TEMPLATE_…)`);
-  return enviarPlantillaRegistrada(tel, plantilla, params, texto);
+  try {
+    return await enviarPlantillaRegistrada(tel, plantilla, params, texto);
+  } catch (e) {
+    // Mientras Meta no apruebe la plantilla nueva, sale la antigua (ya aprobada)
+    if (orden.tipo !== 'recaptura' || !config.tplRecapturaAntigua || plantilla === config.tplRecapturaAntigua || !/132001|template|plantilla/i.test(e.message)) throw e;
+    const viejos = [nombre, perio ? 'periodoncia' : tratamientoCorto(p)];
+    return enviarPlantillaRegistrada(tel, config.tplRecapturaAntigua, viejos, TEXTOS.recapturaAntigua(...viejos));
+  }
 }
 
 // ------------------------------------------------------------------ Proponer

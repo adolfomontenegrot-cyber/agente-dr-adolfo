@@ -305,7 +305,7 @@ test('panel de Albar: pide la clave, invita con propuesta previa y la paciente a
     assert.equal(db.ordenesAbiertasDe(ROSA).length, 0, 'proponer no envía nada');
     const env = await post('/ordenes/enviar', { lote: prop.lote });
     assert.equal(env.enviados, 1);
-    assert.match(historial(ROSA), /Tengo la misión de ayudarte a comenzar tu tratamiento de periodoncia 🦷/);
+    assert.match(historial(ROSA), /pudiste pensar en tu tratamiento de encías\. Lo complejo de la periodontitis es que avanza sin doler[\s\S]*¿Te animas a empezar o lo dejamos para más adelante\?/);
 
     const prim = await post('/ordenes/proponer', { tipo: 'primera', telefonos: [JAIME] });
     assert.equal((await post('/ordenes/enviar', { lote: prim.lote })).enviados, 1);
