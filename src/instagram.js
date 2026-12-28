@@ -172,6 +172,8 @@ export function parsearWebhookIG(body) {
 /** El token de Instagram dura 60 días: se renueva solo cada 20 días. */
 export async function renovarToken(ahora = Date.now()) {
   if (!instagramActivo() || config.dryRun) return;
+  // Con inicio de sesión unificado (graph.facebook.com) el token es de página o de usuario del sistema y no vence: no se renueva
+  if (/graph\.facebook\.com/.test(BASE())) return;
   const ultima = getAjuste('ig_token_renovado');
   if (ultima && ahora - new Date(ultima).getTime() < 20 * 86400_000) return;
   // Un token recién creado no se puede renovar antes de 24 h: si falla, se reintenta cada 6 h

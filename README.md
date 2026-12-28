@@ -179,6 +179,8 @@ Los dos chats quedan vinculados: si después escribe por WhatsApp, Mariana ve su
    En modo prueba los DMs no autorizados no generan aviso: los sigue atendiendo Zolutium.
 7. El día del cambio: apaga el agente de Zolutium en Instagram y escribe `prueba off`.
 
+**Si la app usa "inicio de sesión unificado" (Facebook):** pon `INSTAGRAM_API_URL=https://graph.facebook.com/v23.0`, usa como `INSTAGRAM_TOKEN` el token de la **página de Facebook** vinculada a la cuenta de Instagram (no vence, no se renueva) y como `INSTAGRAM_APP_SECRET` la clave secreta de la app (Configuración → Básica).
+
 Si respondes tú desde Instagram, Mariana se calla en ese chat 12 h, igual que en WhatsApp.
 
 ## 5. Railway
