@@ -57,8 +57,8 @@ export const config = {
   minutosParaPagar: Number(opt('MINUTOS_PARA_PAGAR', 60)), // cuánto guarda la web la hora mientras el paciente paga
 
   // Tratamientos del catálogo de Albar que usa este agente (ids exactos de la web)
-  tratamientoPrimeraConsulta: opt('TRATAMIENTO_PRIMERA_CONSULTA', 'primera-consulta'),
-  tratamientoSesion: opt('TRATAMIENTO_SESION', 'sesion-tratamiento'), // interno, sin cobro online
+  tratamientoPrimeraConsulta: opt('TRATAMIENTO_PRIMERA_CONSULTA', 'evaluacion'),
+  tratamientoSesion: opt('TRATAMIENTO_SESION', 'sesion-de-tratamiento'), // interno, sin cobro online
   profesionalId: opt('ALBAR_PROFESIONAL_ID', 'any'), // id del Dr. Adolfo en la web
   correoRespaldo: opt('CORREO_RESPALDO', ''), // si un paciente no tiene correo, la reserva usa este
 
