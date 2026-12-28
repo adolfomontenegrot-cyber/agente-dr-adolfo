@@ -12,8 +12,14 @@ export const esInstagram = (clave) => String(clave || '').startsWith(PREFIJO);
 export const igsid = (clave) => String(clave).slice(PREFIJO.length);
 export const claveIG = (id) => PREFIJO + id;
 
-const BASE = () => (process.env.INSTAGRAM_API_URL || 'https://graph.instagram.com/v23.0').replace(/\/$/, '');
 const token = () => getAjuste('ig_token') || process.env.INSTAGRAM_TOKEN || '';
+// Token de Instagram Login ("IG…") → graph.instagram.com; token de usuario del sistema o de página ("EAA…", inicio de sesión unificado) → graph.facebook.com
+const esTokenFacebook = () => token().startsWith('EAA');
+const BASE = () =>
+  (process.env.INSTAGRAM_API_URL || (esTokenFacebook() ? 'https://graph.facebook.com/v23.0' : 'https://graph.instagram.com/v23.0')).replace(/\/$/, '');
+// Con token de Facebook, "me" es el usuario del sistema: hay que mandar desde la cuenta de Instagram (la aprende del webhook)
+const cuentaIG = () => process.env.INSTAGRAM_ACCOUNT_ID || getAjuste('ig_cuenta') || '';
+const rutaMensajes = () => (esTokenFacebook() && cuentaIG() ? `${cuentaIG()}/messages` : 'me/messages');
 export const instagramActivo = () => Boolean(token());
 export const igVerifyToken = () => process.env.INSTAGRAM_VERIFY_TOKEN || process.env.WHATSAPP_VERIFY_TOKEN || '';
 
@@ -72,7 +78,7 @@ export function partir(texto, max = 1000) {
 }
 
 async function mandar(clave, message) {
-  const r = await api('me/messages', { method: 'POST', body: { recipient: { id: igsid(clave) }, message } });
+  const r = await api(rutaMensajes(), { method: 'POST', body: { recipient: { id: igsid(clave) }, message } });
   recordar(r.message_id);
   if (message.text) recordar('t:' + message.text.trim());
   return r;
@@ -127,6 +133,7 @@ export function parsearWebhookIG(body) {
   const eventos = [];
   for (const entry of body.entry || []) {
     const cuenta = String(entry.id);
+    if (cuenta && cuenta !== 'undefined' && getAjuste('ig_cuenta') !== cuenta) setAjuste('ig_cuenta', cuenta);
     for (const m of entry.messaging || []) {
       const msg = m.message;
       if (!msg || msg.is_deleted || msg.is_unsupported) continue; // lecturas, reacciones, mensajes borrados
@@ -173,7 +180,7 @@ export function parsearWebhookIG(body) {
 export async function renovarToken(ahora = Date.now()) {
   if (!instagramActivo() || config.dryRun) return;
   // Con inicio de sesión unificado (graph.facebook.com) el token es de página o de usuario del sistema y no vence: no se renueva
-  if (/graph\.facebook\.com/.test(BASE())) return;
+  if (esTokenFacebook() || /graph\.facebook\.com/.test(BASE())) return;
   const ultima = getAjuste('ig_token_renovado');
   if (ultima && ahora - new Date(ultima).getTime() < 20 * 86400_000) return;
   // Un token recién creado no se puede renovar antes de 24 h: si falla, se reintenta cada 6 h
