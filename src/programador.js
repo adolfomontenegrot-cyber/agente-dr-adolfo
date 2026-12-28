@@ -267,6 +267,7 @@ export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA))
   const hasta = ahora.plus({ days: 31 }).toISODate();
   const reservas = await web.agenda(desde, hasta);
   const primeraVez = !getAjuste('agenda_sincronizada');
+  const vistas = new Set(reservas.map((b) => String(b.id)));
   for (const b of reservas) {
     // Solo las citas del Dr. Adolfo: los pacientes de otros profesionales de Albar no reciben mensajes desde su número
     if (config.profesionalId && config.profesionalId !== 'any' && b.profesionalId && b.profesionalId !== config.profesionalId) continue;
@@ -286,7 +287,8 @@ export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA))
     const tel = web.telefonoWa(b.telefono);
     if (tel.length < 11) continue;
     const c = getContacto(tel);
-    if (!c.nombre_completo && b.nombre) updateContacto(tel, { nombre_completo: b.nombre });
+    // El nombre de la ficha de Albar manda sobre el apodo de Instagram ("Antisocial (IG)")
+    if (b.nombre && (!c.nombre_completo || /\(IG\)/.test(c.nombre_completo))) updateContacto(tel, { nombre_completo: b.nombre });
     if (!c.correo && b.correo) updateContacto(tel, { correo: b.correo });
     // Cita agendada por fuera de Mariana (el Dr. desde el panel, o la web): queda pendiente de confirmación (2).
     // En la primera sincronización no se manda nada, para no escribirle a toda la agenda que ya existía.
@@ -294,6 +296,15 @@ export async function sincronizarAgendaWeb(ahora = DateTime.now().setZone(ZONA))
       telefono: tel, tipo: b.tratamiento, inicio, fin, estado, abono: b.abono,
       web_id: b.id, profesional: b.profesional, confirmacion_enviada: primeraVez ? 1 : 2,
     });
+  }
+  // Reservas que se borraron en Albar: la cita local se cancela, para no recordarla ni pedir confirmación de algo que ya no existe
+  if (Array.isArray(reservas) && reservas.length) {
+    for (const cita of citasActivas()) {
+      if (!cita.web_id || vistas.has(String(cita.web_id)) || cita.estado === 'pendiente_pago') continue;
+      const dia = DateTime.fromISO(cita.inicio).setZone(ZONA).toISODate();
+      if (dia < desde || dia > hasta) continue;
+      updateCita(cita.id, { estado: 'cancelada', confirmacion_enviada: 1 });
+    }
   }
   if (primeraVez) setAjuste('agenda_sincronizada', new Date().toISOString());
 }
@@ -313,6 +324,12 @@ export async function confirmacionesExternas(ahora = DateTime.now().setZone(ZONA
       continue;
     }
     if (!puedeHablarCon(cita.telefono)) continue; // modo prueba o pausa: se manda cuando se levante
+    // Dos citas a la misma hora para el mismo paciente: se confirma una sola vez
+    const gemela = citasActivas().find((o) => o.id !== cita.id && o.telefono === cita.telefono && o.inicio === cita.inicio && o.confirmacion_enviada === 1);
+    if (gemela) {
+      updateCita(cita.id, { confirmacion_enviada: 1 });
+      continue;
+    }
     const c = getContacto(cita.telefono);
     const tipo = (negocio.tiposCita[cita.tipo]?.nombre || cita.tipo || 'hora').toLowerCase();
     const cuando = etiquetaFechaHora(cita.inicio);

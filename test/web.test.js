@@ -157,6 +157,15 @@ test('sincroniza reservas hechas en la web para recordarlas por WhatsApp', async
   assert.equal(db.getCitaPorWebId('web-3'), undefined, 'las canceladas no se traen');
 });
 
+test('si una reserva se borra en Albar, la cita local se cancela', async () => {
+  reservasExtra.push({ ...reserva(), id: 'web-borrar', estado: 'confirmada', origen: 'panel', nombre: 'Borrada Test', telefono: '+56 9 5555 6666' });
+  await sincronizarAgendaWeb();
+  assert.equal(db.getCitaPorWebId('web-borrar').estado, 'confirmada');
+  reservasExtra.splice(reservasExtra.findIndex((r) => r.id === 'web-borrar'), 1);
+  await sincronizarAgendaWeb();
+  assert.equal(db.getCitaPorWebId('web-borrar').estado, 'cancelada');
+});
+
 test('si el Dr. agenda por fuera de Mariana, al paciente le llega la confirmación', async () => {
   // La primera sincronización (test anterior) no le escribió a nadie; una reserva nueva sí queda pendiente
   reservasExtra.push({ ...reserva(), id: 'web-4', estado: 'confirmada', origen: 'panel', nombre: 'Yasna Díaz', telefono: '+56 9 3333 4444', tratamiento: 'Sesión de tratamiento' });
