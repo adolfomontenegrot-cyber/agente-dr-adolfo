@@ -30,7 +30,7 @@ const marcar = (cita, claves) =>
 export function recordatorioQueToca(cita, ahora) {
   const inicio = DateTime.fromISO(cita.inicio).setZone(ZONA);
   const horasFaltan = inicio.diff(ahora, 'hours').hours;
-  if (horasFaltan < 2) return null;
+  if (horasFaltan < 1.5) return null; // 1,5 h: así las citas de las 10:00 alcanzan el recordatorio de las 8:00
   const ya = enviados(cita);
   // Recién agendada: ya recibió su confirmación, no se le recuerda al tiro
   const creada = cita.creado ? DateTime.fromSQL(cita.creado, { zone: 'utc' }) : null;

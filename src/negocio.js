@@ -110,7 +110,7 @@ export const negocio = {
   recordatorios: [
     { clave: '2d', horasAntes: 48 },
     { clave: '1d', horasAntes: 24 },
-    { clave: 'hoy', mananaDelDia: true, desde: 8 }, // la mañana del día (si la hora es al menos 2 h después)
+    { clave: 'hoy', mananaDelDia: true, desde: 8 }, // la mañana del día (si faltan al menos 1,5 h)
   ],
   recordatorioHorasAntes: 48, // (compatibilidad) el primero de la lista
   // Si a pocas horas sigue sin confirmar: 'avisar' te avisa a ti; 'liberar' además cancela la hora
