@@ -230,5 +230,8 @@ test('seguimiento por Instagram: a las 20 h (antes de que se cierre la ventana)'
   const nuevo = salidasIG.slice(antes).find((s) => s.body.recipient.id === '17841400000000003');
   assert.ok(nuevo, 'manda el seguimiento por Instagram');
   assert.match(nuevo.body.message.text, /primera consulta/);
-  assert.equal(db.getContacto(lead).seguimientos_enviados, 1);
+  assert.equal(db.getContacto(lead).estado, 'perdido', 'en Instagram queda un solo toque');
+  const despues = salidasIG.length;
+  await seguimientos(ahora.plus({ minutes: 1 }));
+  assert.equal(salidasIG.slice(despues).filter((s) => s.body.recipient.id === '17841400000000003').length, 0, 'no manda el segundo de inmediato');
 });

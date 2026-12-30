@@ -192,7 +192,9 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
       continue;
     }
 
-    const ultimo = c.seguimientos_enviados === tope - 1;
+    // En Instagram sin WhatsApp solo cabe un toque antes de que se cierre la ventana de 24 h:
+    // se manda el primero y se da por cerrado (antes salía el segundo un minuto después).
+    const ultimo = igSinWa || c.seguimientos_enviados === tope - 1;
     try {
       if (igSinWa || ventanaAbierta(c.ultimo_entrante)) {
         await enviar(c.telefono, paso.texto);
@@ -203,7 +205,7 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
       console.error('Seguimiento falló', c.telefono, e.message);
     }
     updateContacto(c.telefono, {
-      seguimientos_enviados: c.seguimientos_enviados + 1,
+      seguimientos_enviados: igSinWa ? tope : c.seguimientos_enviados + 1,
       estado: ultimo ? 'perdido' : undefined,
     });
   }
