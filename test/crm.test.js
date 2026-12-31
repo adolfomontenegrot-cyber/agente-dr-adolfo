@@ -83,3 +83,29 @@ test('API del CRM: protegida con la clave, lista, conversa y pausa a Mariana', a
     servidor.close();
   }
 });
+
+test('el Dr. escribe desde el panel: sale por el último chat, queda como suyo y Mariana se pausa', async () => {
+  const servidor = crearApp().listen(0);
+  const base = `http://127.0.0.1:${servidor.address().port}/api/crm`;
+  const h = { Authorization: 'Bearer secreto-de-prueba-123456', 'Content-Type': 'application/json' };
+  try {
+    db.updateContacto('ig:178400001', { bot_activo: 1, pausado_hasta: null, ultimo_entrante: new Date(Date.now() - 2 * 3600e3).toISOString() });
+    const lead = listarLeads().find((l) => l.clave === 'ig:178400001');
+    assert.ok(lead.puedeEscribirHasta, 'se le puede escribir');
+    const r = await fetch(`${base}/enviar`, { method: 'POST', headers: h, body: JSON.stringify({ clave: 'ig:178400001', texto: 'Hola Pía, soy el Dr. Adolfo 🙂' }) });
+    assert.equal(r.status, 200);
+    assert.equal((await r.json()).canal, 'instagram');
+    const ultimo = conversacion('ig:178400001').at(-1);
+    assert.equal(ultimo.de, 'doctor');
+    assert.equal(ultimo.texto, 'Hola Pía, soy el Dr. Adolfo 🙂');
+    assert.equal(db.getContacto('ig:178400001').bot_activo, 0, 'Mariana se pausa');
+
+    // Más de 24 h: Meta no deja escribirle
+    db.updateContacto('56944440004', { ultimo_entrante: new Date(Date.now() - 30 * 3600e3).toISOString() });
+    const r2 = await fetch(`${base}/enviar`, { method: 'POST', headers: h, body: JSON.stringify({ clave: '56944440004', texto: 'hola' }) });
+    assert.equal(r2.status, 400);
+    assert.match((await r2.json()).error, /24 h/);
+  } finally {
+    servidor.close();
+  }
+});

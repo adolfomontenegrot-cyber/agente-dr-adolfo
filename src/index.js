@@ -1,4 +1,5 @@
 // Servidor: recibe los mensajes de WhatsApp (webhook de Meta) y los pasa al agente.
+import { PREFIJO_DR } from './crm.js';
 import express from 'express';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
@@ -117,7 +118,7 @@ async function manejarEvento(ev) {
       await new Promise((r) => setTimeout(r, Number(process.env.ESPERA_ECO_IG_MS ?? 2500)));
       if (ig.esPropio(ev.waId, ev.texto)) return;
     }
-    if (ev.texto) addMensaje(ev.telefono, 'assistant', `[Respondió el Dr. Adolfo personalmente] ${ev.texto}`);
+    if (ev.texto) addMensaje(ev.telefono, 'assistant', `${PREFIJO_DR}${ev.texto}`);
     updateContacto(ev.telefono, {
       pausado_hasta: DateTime.now().plus({ hours: PAUSA_TRAS_HUMANO_H }).toISO(),
       ultimo_saliente: new Date().toISOString(),

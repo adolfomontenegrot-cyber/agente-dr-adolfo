@@ -96,12 +96,15 @@ export const negocio = {
 
   // ------------------------------------------------ Seguimiento de leads mudos
   // Si un lead deja de responder SIN haber agendado. Nunca insiste sobre un "no".
-  // Dos toques: a las 24 h y a los 3 días. Fuera de las 24 h de la última respuesta van por la plantilla "seguimiento".
+  // Tres toques dentro de las 24 h (la ventana en que Instagram y WhatsApp dejan escribir gratis):
+  // a la hora, a las 3 h y a las 23 h. Si la ventana se cierra de noche, el último se adelanta
+  // a la última hora en que se puede escribir. Fuera de la ventana, WhatsApp usa la plantilla "seguimiento".
   seguimientos: [
-    { trasHoras: 24, texto: 'Hola, ¿cómo estás? Te escribo por tu primera consulta con el Dr. Adolfo. ¿Te acomoda alguno de los días que te pasé o te busco otro?' },
-    { trasHoras: 72, texto: 'Te escribo por última vez para no insistirte 🙂 Si quieres venir a tu primera consulta, dime y te busco una hora.' },
+    { trasHoras: 1, texto: 'Hola, ¿cómo estás? ¿Pudiste ver mi mensaje? Si quieres te busco una hora para tu primera consulta 🙂' },
+    { trasHoras: 3, texto: 'Te escribo por tu primera consulta con el Dr. Adolfo. Dime qué día te acomoda y te busco una hora.' },
+    { trasHoras: 23, texto: 'Te escribo por última vez para no insistirte 🙂 Si quieres venir a tu primera consulta, dime y te busco una hora.' },
   ],
-  seguimientosSinRespuesta: 2, // si nunca contó qué le pasa, solo estos primeros toques
+  seguimientosSinRespuesta: 3, // también a quien todavía no contó qué le pasa
   horaPreferidaSeguimiento: { desde: 9, hasta: 21 }, // no inicia mensajes de noche
 
   // ----------------------------------------------------- Recordatorios de cita

@@ -149,19 +149,56 @@ test('hora sin pago se libera sola', async () => {
   assert.equal(db.getCita(cita.id).estado, 'liberada');
 });
 
-test('seguimiento a lead que dejó de responder: a las 24 h y a los 3 días', async () => {
+test('seguimiento a lead que dejó de responder: a la hora, a las 3 h y a las 23 h', async () => {
   const tel = '56955556666';
-  const mediodia = DateTime.now().setZone('America/Santiago').set({ hour: 12, minute: 0 });
-  const hace4h = mediodia.minus({ hours: 4 });
-  const hace25h = mediodia.minus({ hours: 25 });
+  const mediodia = DateTime.now().setZone('America/Santiago').set({ hour: 12, minute: 0, second: 0, millisecond: 0 });
+  const iso = (d) => d.toUTC().toISO();
   db.addMensaje(tel, 'user', 'cuánto sale la limpieza');
   db.addMensaje(tel, 'assistant', '$35.000. ¿Te busco hora?');
-  db.updateContacto(tel, { estado: 'conversando', ultimo_entrante: hace4h.toUTC().toISO(), ultimo_saliente: hace4h.plus({ minutes: 1 }).toUTC().toISO() });
+  const entrante = mediodia.minus({ minutes: 30 });
+  db.updateContacto(tel, { estado: 'conversando', motivo: 'limpieza', ultimo_entrante: iso(entrante), ultimo_saliente: iso(entrante.plus({ minutes: 1 })) });
   await seguimientos(mediodia);
-  assert.equal(db.getContacto(tel).seguimientos_enviados, 0, 'a las 4 h todavía no');
-  db.updateContacto(tel, { ultimo_entrante: hace25h.toUTC().toISO(), ultimo_saliente: hace25h.plus({ minutes: 1 }).toUTC().toISO() });
-  await seguimientos(mediodia);
-  assert.equal(db.getContacto(tel).seguimientos_enviados, 1);
-  await seguimientos(mediodia);
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 0, 'a los 30 min todavía no');
+
+  await seguimientos(entrante.plus({ minutes: 61 }));
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 1, 'a la hora');
+  db.updateContacto(tel, { ultimo_saliente: iso(entrante.plus({ minutes: 61 })) });
+  await seguimientos(entrante.plus({ minutes: 62 }));
   assert.equal(db.getContacto(tel).seguimientos_enviados, 1, 'no repite antes de tiempo');
+
+  await seguimientos(entrante.plus({ hours: 3, minutes: 5 }));
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 2, 'a las 3 h');
+  db.updateContacto(tel, { ultimo_saliente: iso(entrante.plus({ hours: 3, minutes: 5 })) });
+
+  await seguimientos(entrante.plus({ hours: 23, minutes: 5 }));
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 3, 'a las 23 h, el último');
+  assert.equal(db.getContacto(tel).estado, 'perdido');
+});
+
+test('seguimiento: si la ventana se cierra de noche, el último se adelanta y no salen dos seguidos', async () => {
+  const tel = '56955557777';
+  const dia = DateTime.now().setZone('America/Santiago').set({ hour: 8, minute: 0, second: 0, millisecond: 0 });
+  const iso = (d) => d.toUTC().toISO();
+  // Escribió a las 7:00 → la ventana se cierra a las 6:30 de mañana, cuando no se escribe
+  const entrante = dia.minus({ hours: 1 });
+  db.addMensaje(tel, 'user', 'me sangran las encías');
+  db.updateContacto(tel, { estado: 'conversando', motivo: 'sangrado', seguimientos_enviados: 2, ultimo_entrante: iso(entrante), ultimo_saliente: iso(entrante.plus({ hours: 3 })) });
+  await seguimientos(dia.set({ hour: 18 }));
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 2, 'a las 18:00 todavía no');
+  await seguimientos(dia.set({ hour: 20, minute: 10 }));
+  assert.equal(db.getContacto(tel).seguimientos_enviados, 3, 'sale a las 20:10, antes de que cierre la ventana');
+
+  // Escribió de noche: el de la hora y el de las 3 h no salen juntos a las 9:00
+  const tel2 = '56955558888';
+  const noche = dia.minus({ days: 1 }).set({ hour: 23 });
+  db.addMensaje(tel2, 'user', 'hola');
+  db.updateContacto(tel2, { estado: 'conversando', motivo: 'control', ultimo_entrante: iso(noche), ultimo_saliente: iso(noche.plus({ minutes: 1 })) });
+  const nueve = dia.set({ hour: 9, minute: 0 });
+  await seguimientos(nueve);
+  assert.equal(db.getContacto(tel2).seguimientos_enviados, 1);
+  db.updateContacto(tel2, { ultimo_saliente: iso(nueve) });
+  await seguimientos(nueve.plus({ minutes: 1 }));
+  assert.equal(db.getContacto(tel2).seguimientos_enviados, 1, 'el segundo espera');
+  await seguimientos(nueve.plus({ hours: 2, minutes: 1 }));
+  assert.equal(db.getContacto(tel2).seguimientos_enviados, 2);
 });

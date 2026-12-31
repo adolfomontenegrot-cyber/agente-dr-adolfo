@@ -2,7 +2,14 @@
 // La fuente es la base de Mariana (contactos, mensajes y citas); el panel la lee por la API /api/crm.
 import { DateTime } from 'luxon';
 import { config } from './config.js';
-import { getDb, getContacto, updateContacto, getPaciente, getHistorial } from './db.js';
+import { getDb, getContacto, updateContacto, getPaciente, getHistorial, addMensaje } from './db.js';
+import { esInstagram, enviarTexto as enviarIG } from './instagram.js';
+import { enviarTexto as enviarWA, ventanaAbierta } from './whatsapp.js';
+
+/** Así queda en el historial lo que escribe el Dr. (desde su app o desde el panel): Mariana lo lee como contexto. */
+export const PREFIJO_DR = '[Respondió el Dr. Adolfo personalmente] ';
+const quienEscribio = (m) => (m.rol === 'user' ? 'paciente' : String(m.texto).startsWith(PREFIJO_DR) ? 'doctor' : 'mariana');
+const sinPrefijo = (t) => (String(t).startsWith(PREFIJO_DR) ? String(t).slice(PREFIJO_DR.length) : String(t));
 
 export const ETAPAS = [
   { id: 'nuevo', nombre: 'Nuevo' },
@@ -54,6 +61,10 @@ export function vistaLead(c, ahora = DateTime.now()) {
   } catch {}
   const proxima = citas.find((x) => ACTIVAS.includes(x.estado) && DateTime.fromISO(x.inicio) > ahora);
   const pausado = !c.bot_activo || (c.pausado_hasta && new Date(c.pausado_hasta) > new Date(ahora.toISO()));
+  // Hasta cuándo se le puede escribir un mensaje libre (24 h desde su último mensaje, por cualquiera de sus chats)
+  const entrantes = claves.map((k) => (k === c.telefono ? c : getDb().prepare('SELECT ultimo_entrante FROM contactos WHERE telefono = ?').get(k))?.ultimo_entrante).filter(Boolean);
+  const ultimoEntrante = entrantes.sort().at(-1);
+  const cierre = ultimoEntrante ? DateTime.fromISO(ultimoEntrante).plus({ hours: 23.5 }) : null;
   return {
     clave: c.telefono,
     canal: ig ? 'instagram' : 'whatsapp',
@@ -67,9 +78,10 @@ export function vistaLead(c, ahora = DateTime.now()) {
     etapa: etapaDe(c, citas, paciente, ahora),
     pacienteConocido: !!paciente,
     proximaCita: proxima ? { inicio: proxima.inicio, estado: proxima.estado } : null,
-    ultimoMensaje: ultimo ? { de: ultimo.rol === 'user' ? 'paciente' : 'mariana', texto: String(ultimo.texto).slice(0, 140), cuando: iso(ultimo.creado) } : null,
+    ultimoMensaje: ultimo ? { de: quienEscribio(ultimo), texto: sinPrefijo(ultimo.texto).slice(0, 140), cuando: iso(ultimo.creado) } : null,
     esperaRespuesta: ultimo?.rol === 'user',
     marianaActiva: !pausado,
+    puedeEscribirHasta: cierre && cierre > ahora ? cierre.toISO() : null,
     creado: iso(c.creado),
   };
 }
@@ -97,7 +109,7 @@ export function conversacion(clave, limite = 150) {
     .flatMap((k) => getHistorial(k, limite).map((m) => ({ ...m, canal: k.startsWith('ig:') ? 'instagram' : 'whatsapp' })))
     .sort((a, b) => a.creado.localeCompare(b.creado))
     .slice(-limite)
-    .map((m) => ({ de: m.rol === 'user' ? 'paciente' : 'mariana', texto: m.texto, cuando: iso(m.creado), canal: m.canal }));
+    .map((m) => ({ de: quienEscribio(m), texto: sinPrefijo(m.texto), cuando: iso(m.creado), canal: m.canal }));
 }
 
 /** Pausar o reactivar a Mariana con esa persona (en sus dos chats). */
@@ -115,4 +127,24 @@ export function editarLead(clave, { perdido, notas } = {}) {
   if (perdido === false) cambios.estado = 'conversando';
   if (typeof notas === 'string') cambios.notas = notas.slice(0, 2000);
   updateContacto(clave, cambios);
+}
+
+/** El Dr. le escribe desde el panel: sale por el chat (Instagram o WhatsApp) donde la persona escribió último,
+ *  queda en el historial como suyo y Mariana se pausa con esa persona hasta que él la reactive. */
+export async function mensajeDelDoctor(clave, texto, ahora = new Date()) {
+  const c = getContacto(clave);
+  const chats = [...new Set([clave, c.wa, c.ig].filter(Boolean))]
+    .map((k) => getContacto(k))
+    .filter((x) => ventanaAbierta(x.ultimo_entrante, ahora))
+    .sort((a, b) => String(b.ultimo_entrante).localeCompare(String(a.ultimo_entrante)));
+  if (!chats.length) {
+    throw new Error('Pasaron más de 24 h desde su último mensaje: Meta no deja mandarle un mensaje libre. Llámalo o escríbele desde tu teléfono.');
+  }
+  const destino = chats[0].telefono;
+  if (esInstagram(destino)) await enviarIG(destino, texto);
+  else await enviarWA(destino, texto);
+  addMensaje(destino, 'assistant', PREFIJO_DR + texto);
+  updateContacto(destino, { ultimo_saliente: ahora.toISOString() });
+  marianaCon(clave, false);
+  return { ok: true, canal: esInstagram(destino) ? 'instagram' : 'whatsapp' };
 }

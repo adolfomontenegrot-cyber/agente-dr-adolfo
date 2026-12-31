@@ -10,7 +10,7 @@ import { ESTADOS_ORDEN, proponerAgenda, proponerInvitacion, enviarLote, quien } 
 import { sincronizarPacientes } from './pacientes.js';
 import { etiquetaDia } from './calendar.js';
 import { telefonoWa } from './web.js';
-import { ETAPAS, listarLeads, conversacion, marianaCon, editarLead } from './crm.js';
+import { ETAPAS, listarLeads, conversacion, marianaCon, editarLead, mensajeDelDoctor } from './crm.js';
 import { getDb } from './db.js';
 
 function autorizado(req) {
@@ -90,6 +90,19 @@ export function rutasApi(app) {
     if (typeof marianaActiva === 'boolean') marianaCon(clave, marianaActiva);
     if (typeof perdido === 'boolean' || typeof notas === 'string') editarLead(clave, { perdido, notas });
     res.json({ ok: true });
+  });
+
+  r.post('/crm/enviar', async (req, res) => {
+    const clave = String(req.body?.clave || '');
+    const texto = String(req.body?.texto || '').trim().slice(0, 2000);
+    if (!claveValida(clave) || !getDb().prepare('SELECT 1 FROM contactos WHERE telefono = ?').get(clave)) return res.status(400).json({ error: 'Clave inválida.' });
+    if (!texto) return res.status(400).json({ error: 'Escribe el mensaje.' });
+    try {
+      res.json(await mensajeDelDoctor(clave, texto));
+    } catch (e) {
+      console.error('API enviar (Dr.)', clave, e.message);
+      res.status(400).json({ error: e.message });
+    }
   });
 
   app.use('/api', r);

@@ -175,7 +175,8 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
     if (config.adminPhones.includes(c.telefono) || c.telefono.startsWith('admin:')) continue;
     if (getPaciente(c.telefono) || ordenesAbiertasDe(c.telefono).length) continue; // pacientes y órdenes no son leads
     if (!puedeHablarCon(c.telefono)) continue;
-    if (!c.bot_activo || !['nuevo', 'conversando'].includes(c.estado)) continue;
+    if (!c.bot_activo || (c.pausado_hasta && new Date(c.pausado_hasta) > new Date(ahora.toISO()))) continue; // el Dr. está hablando con él
+    if (!['nuevo', 'conversando'].includes(c.estado)) continue;
     if (!c.ultimo_entrante || !c.ultimo_saliente) continue;
     if (new Date(c.ultimo_saliente) < new Date(c.ultimo_entrante)) continue; // la pelota está del lado del bot, no del paciente
     if (citasActivasDe(c.telefono).length) continue;
@@ -183,18 +184,30 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
     if (c.seguimientos_enviados >= tope) continue;
     const paso = negocio.seguimientos[c.seguimientos_enviados];
     if (!paso) continue;
-    const horas = ahora.diff(DateTime.fromISO(c.ultimo_entrante), 'hours').hours;
-    // Instagram solo deja escribir dentro de 24 h: sin su WhatsApp, el primer seguimiento va a las 20 h
-    const igSinWa = esInstagram(c.telefono) && !c.wa;
-    if (horas < (igSinWa ? Math.min(paso.trasHoras, 20) : paso.trasHoras)) continue;
-    if (igSinWa && horas >= 24) {
+    const anterior = negocio.seguimientos[c.seguimientos_enviados - 1];
+    const entrante = DateTime.fromISO(c.ultimo_entrante);
+    const horas = ahora.diff(entrante, 'hours').hours;
+    const igSinWa = esInstagram(c.telefono) && !c.wa; // Instagram sin WhatsApp: solo se le puede escribir dentro de 24 h
+    if (igSinWa && (horas >= 23.5 || paso.trasHoras >= 24)) {
       updateContacto(c.telefono, { seguimientos_enviados: tope, estado: 'perdido' });
       continue;
     }
 
+    let toca = horas >= paso.trasHoras;
+    // Si la ventana de 24 h se cierra de noche, este toque se adelanta a la última hora en que se puede escribir
+    if (!toca && paso.trasHoras < 24 && horas >= Math.max(anterior?.trasHoras ?? 0, paso.trasHoras / 2)) {
+      const cierre = entrante.plus({ hours: 23.5 });
+      const finHoy = ahora.set({ hour: hasta, minute: 0, second: 0, millisecond: 0 });
+      const mananaTemprano = ahora.plus({ days: 1 }).set({ hour: desde, minute: 0, second: 0, millisecond: 0 });
+      if (cierre > finHoy && cierre <= mananaTemprano && ahora >= finHoy.minus({ hours: 1 })) toca = true;
+    }
+    if (!toca) continue;
+    // Si se juntaron (por la noche o porque Mariana estuvo en pausa), no salen uno tras otro
+    if (anterior && ahora.diff(DateTime.fromISO(c.ultimo_saliente), 'hours').hours < Math.min(paso.trasHoras - anterior.trasHoras, 2)) continue;
+
     const ultimo = c.seguimientos_enviados === tope - 1;
     try {
-      if (igSinWa || ventanaAbierta(c.ultimo_entrante)) {
+      if (igSinWa || ventanaAbierta(c.ultimo_entrante, new Date(ahora.toISO()))) {
         await enviar(c.telefono, paso.texto);
       } else if (config.tplSeguimiento) {
         await enviarPlantillaRegistrada(c.telefono, config.tplSeguimiento, [primerNombre(c) || 'hola'], `[Seguimiento por plantilla] ${paso.texto}`);

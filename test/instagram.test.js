@@ -215,15 +215,15 @@ test('fuera de las 24 h de Instagram, las plantillas le llegan por WhatsApp', as
   await assert.rejects(() => enviarPlantillaRegistrada(sinWa, 'seguimiento', ['x'], 'x'), /template/);
 });
 
-test('seguimiento por Instagram: a las 20 h (antes de que se cierre la ventana)', async () => {
+test('seguimiento por Instagram: tres toques dentro de las 24 h', async () => {
   const lead = 'ig:17841400000000003';
   await comandoAdmin(ADMIN, `prueba ${lead}`);
   const ahora = DateTime.now().setZone('America/Santiago').set({ hour: 12, minute: 0 });
   db.addMensaje(lead, 'user', 'hola, ¿cuánto vale?');
   db.updateContacto(lead, {
     estado: 'conversando', motivo: 'evaluación',
-    ultimo_entrante: ahora.minus({ hours: 21 }).toUTC().toISO(),
-    ultimo_saliente: ahora.minus({ hours: 20.9 }).toUTC().toISO(),
+    ultimo_entrante: ahora.minus({ hours: 1.5 }).toUTC().toISO(),
+    ultimo_saliente: ahora.minus({ hours: 1.4 }).toUTC().toISO(),
   });
   const antes = salidasIG.length;
   await seguimientos(ahora);
@@ -231,4 +231,16 @@ test('seguimiento por Instagram: a las 20 h (antes de que se cierre la ventana)'
   assert.ok(nuevo, 'manda el seguimiento por Instagram');
   assert.match(nuevo.body.message.text, /primera consulta/);
   assert.equal(db.getContacto(lead).seguimientos_enviados, 1);
+  assert.notEqual(db.getContacto(lead).estado, 'perdido', 'quedan toques');
+  const despues = salidasIG.length;
+  await seguimientos(ahora.plus({ minutes: 1 }));
+  assert.equal(salidasIG.slice(despues).filter((s) => s.body.recipient.id === '17841400000000003').length, 0, 'no manda el segundo de inmediato');
+
+  // Pasadas las 24 h ya no se le puede escribir: queda perdido sin mandar nada
+  db.updateContacto(lead, { ultimo_entrante: ahora.minus({ hours: 25 }).toUTC().toISO(), ultimo_saliente: ahora.minus({ hours: 24 }).toUTC().toISO() });
+  const d2 = salidasIG.length;
+  await seguimientos(ahora);
+  assert.equal(salidasIG.length, d2);
+  assert.equal(db.getContacto(lead).estado, 'perdido');
 });
+
