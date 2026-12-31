@@ -14,6 +14,7 @@ import { plata } from './util.js';
 import { sincronizarPacientes } from './pacientes.js';
 import { puedeHablarCon, motivoBloqueo } from './control.js';
 import { getAjuste, setAjuste } from './db.js';
+import { redactarSeguimiento } from './agente.js';
 
 const ZONA = negocio.zonaHoraria;
 const horaDeEscribir = (a, desde = 9, hasta = 21) => a.hour >= desde && a.hour < hasta;
@@ -208,7 +209,7 @@ export async function seguimientos(ahora = DateTime.now().setZone(ZONA)) {
     const ultimo = c.seguimientos_enviados === tope - 1;
     try {
       if (igSinWa || ventanaAbierta(c.ultimo_entrante, new Date(ahora.toISO()))) {
-        await enviar(c.telefono, paso.texto);
+        await enviar(c.telefono, await redactarSeguimiento(c.telefono, paso.texto, { ultimo }));
       } else if (config.tplSeguimiento) {
         await enviarPlantillaRegistrada(c.telefono, config.tplSeguimiento, [primerNombre(c) || 'hola'], `[Seguimiento por plantilla] ${paso.texto}`);
       }

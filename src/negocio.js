@@ -104,7 +104,10 @@ export const negocio = {
     { trasHoras: 3, texto: 'Te escribo por tu primera consulta con el Dr. Adolfo. Dime qué día te acomoda y te busco una hora.' },
     { trasHoras: 23, texto: 'Te escribo por última vez para no insistirte 🙂 Si quieres venir a tu primera consulta, dime y te busco una hora.' },
   ],
-  seguimientosSinRespuesta: 3, // también a quien todavía no contó qué le pasa
+  seguimientosSinRespuesta: 3,
+  // Respuestas automáticas que manda Meta desde tu cuenta (la del anuncio, preguntas frecuentes...).
+  // No las escribe el Dr. en persona, así que Mariana NO se pausa por ellas. Basta un pedazo del texto.
+  respuestasAutomaticas: ['Soy el Dr. Adolfo, periodoncista (c)', 'Para prepararte bien la hora, cuéntame'], // también a quien todavía no contó qué le pasa
   horaPreferidaSeguimiento: { desde: 9, hasta: 21 }, // no inicia mensajes de noche
 
   // ----------------------------------------------------- Recordatorios de cita

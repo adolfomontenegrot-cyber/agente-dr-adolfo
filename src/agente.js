@@ -163,3 +163,35 @@ export async function procesarTurnoSeguro(args) {
     await avisarAdmin(`⚠️ El bot falló con +${args.telefono}: ${String(e.message).slice(0, 300)}\nRevisa ese chat.`);
   }
 }
+
+/**
+ * Seguimiento que retoma donde quedó la conversación (si ya eligió hora y faltaba un dato, pide ese dato; si se le
+ * ofrecieron horas, pregunta cuál le acomoda...). Si algo falla, se usa el texto fijo del paso.
+ */
+export async function redactarSeguimiento(telefono, textoFijo, { ultimo = false } = {}) {
+  if (config.dryRun) return textoFijo;
+  try {
+    const mensajes = armarMensajes(getHistorial(telefono, 20));
+    const pedido = '(Nota interna, no la ve el paciente: no ha respondido. Escribe ahora el mensaje de seguimiento.)';
+    if (mensajes.at(-1)?.role === 'user') mensajes.at(-1).content += '\n' + pedido;
+    else mensajes.push({ role: 'user', content: pedido });
+    const r = await claude().messages.create({
+      model: config.model,
+      max_tokens: 200,
+      system:
+        `Eres ${config.nombreAsistente || 'Mariana'}, la asistente virtual (IA) del Dr. Adolfo Montenegro, dentista en Viña del Mar. ` +
+        'El paciente dejó de responder. Escribe UN mensaje de seguimiento corto (máximo 2 líneas), cercano, en español de Chile y sin presionar, ' +
+        'que retome exactamente donde quedó la conversación y lo acerque a agendar: si ya eligió hora y faltaba un dato, pide ese dato; ' +
+        'si se le ofrecieron horas, pregúntale cuál le acomoda; si todavía no contó qué le pasa, pregúntale eso. ' +
+        'No inventes horas, precios ni datos que no estén en la conversación. No te vuelvas a presentar. ' +
+        (ultimo ? 'Es tu último mensaje: deja claro, con amabilidad, que no vas a insistir más. ' : '') +
+        'Responde solo con el texto del mensaje.',
+      messages: mensajes,
+    });
+    const texto = r.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    return texto && texto.length <= 400 ? texto : textoFijo;
+  } catch (e) {
+    console.error('Seguimiento con IA falló, uso el texto fijo', telefono, e.message);
+    return textoFijo;
+  }
+}

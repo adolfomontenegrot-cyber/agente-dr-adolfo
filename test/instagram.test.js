@@ -153,10 +153,38 @@ test('el Dr. respondiendo desde Instagram pausa a Mariana, pero sus propios ecos
     await new Promise((res) => setTimeout(res, 100));
     assert.equal(db.getContacto(IG).pausado_hasta, null, 'su propio mensaje no la pausa');
 
+    db.updateContacto(IG, { ultimo_entrante: new Date(Date.now() - 600e3).toISOString() });
     await eco('eco-dr', 'Hola, soy el Dr. Adolfo');
     await new Promise((res) => setTimeout(res, 100));
     assert.ok(db.getContacto(IG).pausado_hasta, 'el Dr. escribió a mano: se pausa');
     db.updateContacto(IG, { pausado_hasta: null });
+  } finally {
+    servidor.close();
+  }
+});
+
+test('la respuesta automática del anuncio no pausa a Mariana: queda como contexto y ella sigue', async () => {
+  const servidor = crearApp().listen(0);
+  const url = `http://127.0.0.1:${servidor.address().port}/webhook/instagram`;
+  const LEAD = 'ig:17841400000000077';
+  const post = (m) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(webhook([m])) });
+  try {
+    db.addMensaje(LEAD, 'user', 'Hola! quiero agendar una hora de evaluación');
+    db.updateContacto(LEAD, { ultimo_entrante: new Date(Date.now() - 3600e3).toISOString() });
+    await post({ sender: { id: '17841499999999999' }, recipient: { id: '17841400000000077' }, message: { mid: 'eco-anuncio', text: '¡Hola! Soy el Dr. Adolfo, periodoncista (c) 😊 Para prepararte bien la hora, cuéntame: ¿cuál es la molestia principal?', is_echo: true } });
+    await new Promise((res) => setTimeout(res, 100));
+    assert.equal(db.getContacto(LEAD).pausado_hasta, null, 'no se pausa');
+    assert.match(db.getHistorial(LEAD).at(-1).texto, /^\[Respuesta automática del anuncio/);
+
+    // Un mensaje viejo mal marcado como "del Dr." se repara al arrancar y Mariana retoma
+    const LEAD2 = 'ig:17841400000000078';
+    db.addMensaje(LEAD2, 'user', 'Hola! quiero agendar');
+    db.addMensaje(LEAD2, 'assistant', '[Respondió el Dr. Adolfo personalmente] ¡Hola! Soy el Dr. Adolfo, periodoncista (c) cuéntame');
+    db.addMensaje(LEAD2, 'user', 'Sangrado de encías.');
+    db.updateContacto(LEAD2, { pausado_hasta: new Date(Date.now() + 10 * 3600e3).toISOString() });
+    const { repararPausasPorAnuncio } = await import('../src/index.js');
+    assert.ok(repararPausasPorAnuncio().includes(LEAD2));
+    assert.equal(db.getContacto(LEAD2).pausado_hasta, null, 'vuelve con Mariana');
   } finally {
     servidor.close();
   }

@@ -1,9 +1,9 @@
 // Servidor: recibe los mensajes de WhatsApp (webhook de Meta) y los pasa al agente.
-import { PREFIJO_DR } from './crm.js';
+import { PREFIJO_DR, PREFIJO_AUTO } from './crm.js';
 import express from 'express';
 import { DateTime } from 'luxon';
 import { config } from './config.js';
-import { getDb, getContacto, updateContacto, addMensaje, yaProcesado, getCita, updateCita, getAjuste, setAjuste, clavesVinculadas, ordenesAbiertasDe, updateOrden } from './db.js';
+import { getDb, getContacto, updateContacto, addMensaje, getHistorial, yaProcesado, getCita, updateCita, getAjuste, setAjuste, clavesVinculadas, ordenesAbiertasDe, updateOrden } from './db.js';
 import { parsearWebhook, webhookAutentico, marcarLeido, descargarMedia, motivoFallo } from './whatsapp.js';
 import { procesarTurnoSeguro } from './agente.js';
 import { comandoAdmin } from './admin.js';
@@ -46,7 +46,9 @@ async function correr(telefono) {
     const adjuntos = (await Promise.allSettled(promesas))
       .filter((r) => r.status === 'fulfilled' && r.value)
       .map((r) => r.value);
-    if (botActivo(getContacto(telefono)) && !motivoBloqueo(telefono)) await procesarTurnoSeguro({ telefono, adjuntos });
+    // Solo si la pelota está del lado de Mariana (si la respuesta automática del anuncio ya le preguntó algo, se espera su respuesta)
+    const ultimo = getHistorial(telefono, 1).at(-1);
+    if (ultimo?.rol === 'user' && botActivo(getContacto(telefono)) && !motivoBloqueo(telefono)) await procesarTurnoSeguro({ telefono, adjuntos });
   } finally {
     q.corriendo = false;
     if (q.pendiente) {
@@ -93,6 +95,38 @@ async function avisarBloqueado(tel, motivo, texto) {
   await avisarAdmin(`📩 Te escribió ${quien} +${tel}:\n"${texto.slice(0, 200)}"\n${como}\nTambién puedes responderle tú desde la app.`);
 }
 
+// ------------------------------------------------------- Respuestas automáticas de Meta
+const esTextoAutomatico = (t) => !!t && (negocio.respuestasAutomaticas || []).some((x) => String(t).includes(x));
+/** Un eco que no escribió el Dr.: el texto de una respuesta automática, o uno que salió segundos después del mensaje del paciente. */
+function esRespuestaAutomatica(ev) {
+  if (esTextoAutomatico(ev.texto)) return true;
+  const c = getContacto(ev.telefono);
+  const seg = c.ultimo_entrante ? (Date.now() - new Date(c.ultimo_entrante).getTime()) / 1000 : Infinity;
+  return ev.canal === 'instagram' && seg <= Number(process.env.SEGUNDOS_RESPUESTA_AUTOMATICA || 15);
+}
+
+/** Al arrancar: quien quedó en pausa solo por la respuesta automática del anuncio vuelve con Mariana, y si esperaba respuesta, se le contesta. */
+export function repararPausasPorAnuncio() {
+  const db = getDb();
+  const filas = db.prepare(`SELECT id, telefono, texto FROM mensajes WHERE rol = 'assistant' AND texto LIKE ?`).all(`${PREFIJO_DR}%`);
+  const reparados = new Set();
+  for (const m of filas) {
+    if (!esTextoAutomatico(m.texto.slice(PREFIJO_DR.length))) continue;
+    db.prepare('UPDATE mensajes SET texto = ? WHERE id = ?').run(PREFIJO_AUTO + m.texto.slice(PREFIJO_DR.length), m.id);
+    reparados.add(m.telefono);
+  }
+  for (const tel of reparados) {
+    const otroDelDr = db.prepare(`SELECT 1 FROM mensajes WHERE telefono = ? AND rol = 'assistant' AND texto LIKE ?`).get(tel, `${PREFIJO_DR}%`);
+    if (otroDelDr) continue; // ahí sí escribió el Dr. en persona: se respeta su pausa
+    updateContacto(tel, { pausado_hasta: null });
+    const ultimo = db.prepare('SELECT rol, creado FROM mensajes WHERE telefono = ? ORDER BY id DESC LIMIT 1').get(tel);
+    const reciente = ultimo && Date.now() - new Date(ultimo.creado.replace(' ', 'T') + 'Z').getTime() < 23 * 3600e3;
+    console.log(`[${tel}] la pausa era por la respuesta automática del anuncio: Mariana retoma`);
+    if (ultimo?.rol === 'user' && reciente) encolar(tel);
+  }
+  return [...reparados];
+}
+
 // ------------------------------------------------------- Manejo de eventos
 async function manejarEvento(ev) {
   if (yaProcesado(ev.waId)) return;
@@ -118,11 +152,18 @@ async function manejarEvento(ev) {
       await new Promise((r) => setTimeout(r, Number(process.env.ESPERA_ECO_IG_MS ?? 2500)));
       if (ig.esPropio(ev.waId, ev.texto)) return;
     }
+    if (esRespuestaAutomatica(ev)) {
+      // La respuesta automática del anuncio: no la escribió el Dr. → Mariana sigue la conversación
+      if (ev.texto) addMensaje(ev.telefono, 'assistant', `${PREFIJO_AUTO}${ev.texto}`);
+      updateContacto(ev.telefono, { ultimo_saliente: new Date().toISOString() });
+      return;
+    }
     if (ev.texto) addMensaje(ev.telefono, 'assistant', `${PREFIJO_DR}${ev.texto}`);
     updateContacto(ev.telefono, {
       pausado_hasta: DateTime.now().plus({ hours: PAUSA_TRAS_HUMANO_H }).toISO(),
       ultimo_saliente: new Date().toISOString(),
     });
+    console.log(`[${ev.telefono}] el Dr. respondió a mano: Mariana en pausa ${PAUSA_TRAS_HUMANO_H} h`);
     return;
   }
 
@@ -244,6 +285,11 @@ export function crearApp() {
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop())) {
   getDb();
   crearApp().listen(config.port, () => console.log(`Escuchando en el puerto ${config.port}`));
+  try {
+    repararPausasPorAnuncio();
+  } catch (e) {
+    console.error('Reparar pausas', e.message);
+  }
   iniciarProgramador();
 }
 

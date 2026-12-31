@@ -8,8 +8,10 @@ import { enviarTexto as enviarWA, ventanaAbierta } from './whatsapp.js';
 
 /** Así queda en el historial lo que escribe el Dr. (desde su app o desde el panel): Mariana lo lee como contexto. */
 export const PREFIJO_DR = '[Respondió el Dr. Adolfo personalmente] ';
+/** Lo que Meta manda solo desde la cuenta (respuesta automática del anuncio): queda como contexto, sin pausar a Mariana. */
+export const PREFIJO_AUTO = '[Respuesta automática del anuncio, ya enviada al paciente] ';
 const quienEscribio = (m) => (m.rol === 'user' ? 'paciente' : String(m.texto).startsWith(PREFIJO_DR) ? 'doctor' : 'mariana');
-const sinPrefijo = (t) => (String(t).startsWith(PREFIJO_DR) ? String(t).slice(PREFIJO_DR.length) : String(t));
+const sinPrefijo = (t) => [PREFIJO_DR, PREFIJO_AUTO].reduce((x, p) => (x.startsWith(p) ? x.slice(p.length) : x), String(t));
 
 export const ETAPAS = [
   { id: 'nuevo', nombre: 'Nuevo' },
